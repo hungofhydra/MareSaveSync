@@ -16,8 +16,8 @@ Everything about a game lives in its own folder: the saves, savesync.json, an ar
 and a playtime/ folder (one file per PC). Removing a game just hides the folder, so everything comes back if
 the game is added again; removing with purge deletes the folder.
 """
-from .common import Locked
+from .common import Locked, is_offline_error
 from .folder import FolderBackend
 from .gdrive import DriveBackend, find_client_config
 
-__all__ = ["DriveBackend", "FolderBackend", "Locked", "find_client_config"]
+__all__ = ["DriveBackend", "FolderBackend", "Locked", "find_client_config", "is_offline_error"]

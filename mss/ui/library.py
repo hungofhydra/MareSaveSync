@@ -181,8 +181,20 @@ class LibraryMixin:
         m.add_command(label="Remove from library…", command=lambda: self.remove_game(g))
         m.tk_popup(ev.x_root, ev.y_root)
 
+    def _show_saved_library(self):
+        """The library as it was last loaded from the cloud, so it shows at once and works without internet."""
+        saved = self.settings.data.get("library") or {}
+        if saved.get("games"):
+            self.added = dict(saved.get("added") or {})
+            self._set_games(saved["games"])
+
     def _set_games(self, games, select=None):
         self.all_games = list(games)
+        if self.backend is not None:            # the cloud's list: remember it for starting offline
+            saved = {"games": self.all_games, "added": dict(self.added)}
+            if self.settings.data.get("library") != saved:
+                self.settings.data["library"] = saved
+                self.settings.save()
         if select and select not in self.games:
             self.search_var.set("")
         self._refresh_show_box()
@@ -209,6 +221,10 @@ class LibraryMixin:
             self.show_details(self.games[0])
 
     def reload_games(self):
+        if self.backend is None:
+            self.connect(announce=True)          # offline: says so if the cloud still can't be reached
+            return
+
         def work():
             return self._list_games(self.backend), self.backend.read_all_stats()
 

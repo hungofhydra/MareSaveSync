@@ -43,6 +43,8 @@ try:
 except Exception:            # Pillow missing: plain gradient banner, no mascot resizing
     ImageTk = theme_art = None
 
+RECONNECT_MS = 60 * 1000     # while offline, how often to try the cloud again
+
 
 class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, MineMixin, PlayMixin, SyncMixin,
           SaveFindMixin, FullscreenMixin, FsKeyboardMixin, FsAddMixin, FsStatsMixin, FsSettingsMixin, TrayMixin,
@@ -65,6 +67,8 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         self.settings.data.setdefault("mine_cache", {})       # your status / tags / notes per game (core/mine.py)
         self.settings.data.setdefault("mine_unsent", [])      # games whose changes couldn't be saved to the cloud
         self.backend = None
+        self.offline = False                    # the last try to connect failed for lack of internet
+        self._reconnect_job = None
         self.all_games: list[str] = []
         self.games: list[str] = []
         self.game: str | None = None          # game open in the details page
@@ -97,6 +101,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         self._build()
         self.load_mascot()
         self._start_tray()
+        self._show_saved_library()             # right away, and all there is while offline
         threading.Thread(target=self._art_worker, daemon=True).start()
         threading.Thread(target=self._info_worker, daemon=True).start()
         threading.Thread(target=self._mine_worker, daemon=True).start()
@@ -433,18 +438,16 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
                 else:
                     _, label_, ex, tb, failed = item
                     self._set_busy(False)
-                    print(tb, file=sys.stderr)
-                    applog.log.error(f"{label_} failed:\n{tb.rstrip()}")
-                    self._show_log_line(f"{label_} failed: {ex}")
+                    if label_ == "Connecting" and storage.is_offline_error(ex):
+                        applog.log.info(f"Offline: {ex}")    # tried again every minute: keep the log short
+                    else:
+                        print(tb, file=sys.stderr)
+                        applog.log.error(f"{label_} failed:\n{tb.rstrip()}")
+                        self._show_log_line(f"{label_} failed: {ex}")
                     if failed:
                         failed(ex)
                     else:
                         self.tell(f"{label_} failed", str(ex), "error")
-                    if label_ == "Connecting" and self.backend is None:
-                        if self.settings.data.get("backend") == "gdrive":
-                            self._show_signed_out()
-                        else:
-                            self._set_backend_desc("Not connected")
                 if kind != "log":
                     self._fs_refresh()
         except queue.Empty:
@@ -464,7 +467,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         has_path = has_game and bool(self._local_path())
         on = lambda b, ok: b.state(["!disabled"] if ok else ["disabled"])  # noqa: E731
         on(self.new_btn, connected)
-        on(self.reload_btn, connected)
+        on(self.reload_btn, connected or (self.offline and not self.busy))   # offline: tries to reconnect
         on(self.play_btn, g is not None and not self.busy)
         for b in (self.refresh_btn, self.clear_btn):
             on(b, has_game)
@@ -543,7 +546,9 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         if not self.game:
             self.backend_lbl.configure(text=text)
 
-    def connect(self, interactive=False):
+    def connect(self, interactive=False, announce=False):
+        """interactive: may open Google sign-in in the browser. announce: tell the user if there's no internet
+        (otherwise being offline only shows in the status bar, and it's tried again every minute)."""
         s = self.settings.data
         if s.get("backend") not in ("gdrive", "folder"):
             self.open_settings(first_run=True)
@@ -561,6 +566,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
 
         def done(res):
             self.backend, desc, games, stats = res
+            self.offline = False
             self._set_backend_desc(f"Connected  ·  {desc}")
             self.log(f"Connected to {desc}")
             self._merge_stats(stats)
@@ -569,12 +575,43 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
                 self.fetch_meta(g)
             self.check_states()
 
+        def failed(ex):
+            if self.backend is not None:
+                return
+            if storage.is_offline_error(ex):
+                # no internet: keep going with this PC's library (shown from the last time it loaded) and try
+                # again now and then. Games still play; their saves sync once the cloud is back.
+                was_offline, self.offline = self.offline, True
+                self._set_backend_desc("Offline  ·  saves will sync when you're back online")
+                if not was_offline:
+                    self.log("Offline: playing from this PC. Mare Save Sync will reconnect by itself.")
+                if interactive or announce:
+                    self.tell(APP_TITLE, "Couldn't reach the cloud. Check your internet connection.", "warning")
+                self._schedule_reconnect()
+                return
+            self.tell("Connecting failed", str(ex), "error")
+            if s.get("backend") == "gdrive":
+                self._show_signed_out()
+            else:
+                self._set_backend_desc("Not connected")
+
         if s["backend"] == "gdrive" and not interactive and not (app_dir() / "token.json").is_file():
             self._show_signed_out()
             return
-        self._set_backend_desc("Waiting for Google sign-in in your browser…"
-                               if interactive and s["backend"] == "gdrive" else "Connecting…")
-        self.run_bg("Connecting", work, done)
+        if not self.offline:
+            self._set_backend_desc("Waiting for Google sign-in in your browser…"
+                                   if interactive and s["backend"] == "gdrive" else "Connecting…")
+        self.run_bg("Connecting", work, done, failed)
+
+    def _schedule_reconnect(self):
+        if self._reconnect_job:
+            self.after_cancel(self._reconnect_job)
+
+        def retry():
+            self._reconnect_job = None
+            if self.backend is None and self.offline:
+                self.when_idle(lambda: self.connect() if self.backend is None and self.offline else None)
+        self._reconnect_job = self.after(RECONNECT_MS, retry)
 
     def _show_signed_out(self):
         self.backend = None

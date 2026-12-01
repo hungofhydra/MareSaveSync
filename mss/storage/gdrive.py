@@ -56,6 +56,7 @@ class DriveBackend:
 
     def __init__(self, client_config, token_path, interactive=True):
         try:
+            from google.auth.exceptions import RefreshError
             from google.auth.transport.requests import Request
             from google.oauth2.credentials import Credentials
             from google_auth_oauthlib.flow import InstalledAppFlow
@@ -71,8 +72,8 @@ class DriveBackend:
             if creds and creds.expired and creds.refresh_token:
                 try:
                     creds.refresh(Request())
-                except Exception:
-                    creds = None
+                except RefreshError:     # sign-in revoked or expired. (No internet raises TransportError: the
+                    creds = None         # sign-in is still good, so it must not look like being signed out.)
             if not creds or not creds.valid:
                 if not interactive:
                     raise PermissionError("Not signed in to Google.")

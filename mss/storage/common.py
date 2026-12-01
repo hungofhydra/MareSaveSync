@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import stat
 import threading
 import time
@@ -36,6 +37,33 @@ class Locked:
             with self._lock:
                 return attr(*a, **k)
         return call
+
+
+def is_offline_error(ex: BaseException) -> bool:
+    """Whether ex (or what caused it) means the cloud couldn't be reached: no internet, DNS failing, a timeout."""
+    offline: tuple = (ConnectionError, TimeoutError, socket.gaierror)
+    try:
+        import httplib2
+        offline += (httplib2.ServerNotFoundError,)
+    except ImportError:
+        pass
+    try:
+        import requests
+        offline += (requests.ConnectionError, requests.Timeout)
+    except ImportError:
+        pass
+    try:
+        from google.auth.exceptions import TransportError
+        offline += (TransportError,)
+    except ImportError:
+        pass
+    seen = set()
+    while ex is not None and id(ex) not in seen:
+        seen.add(id(ex))
+        if isinstance(ex, offline):
+            return True
+        ex = ex.__cause__ or ex.__context__
+    return False
 
 
 def _replace(tmp: Path, dest: Path) -> None:

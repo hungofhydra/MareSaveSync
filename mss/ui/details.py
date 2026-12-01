@@ -617,6 +617,9 @@ class DetailsMixin:
         if not self.game:
             return
         game = self.game
+        if self.backend is None:                # offline: nothing to compare with
+            self.summary_lbl.configure(text="Not connected to the cloud, so the saves can't be compared now.")
+            return
         self.run_bg(f"Comparing {game}", lambda: self._scan(game, share),
                     lambda r: self._apply_scan(game, r))
 

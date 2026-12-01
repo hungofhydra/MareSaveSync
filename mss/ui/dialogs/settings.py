@@ -273,6 +273,7 @@ class SettingsDialog(tk.Toplevel):
 
     def _apply(self, **kw):
         self.app.settings.data.update(kw)
+        self.app.settings.data.pop("library", None)     # the other storage's game list (see _show_saved_library)
         self.app.settings.save()
         self.destroy()
         self.app.backend = None

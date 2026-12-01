@@ -393,10 +393,13 @@ class FullscreenMixin:
             if any(k.startswith("status:") for k in self._show_choices):    # some game has a status
                 items.append((f"Show: {self._show_choices.get(self.fs_show, 'All games').split('  (')[0]}",
                               self.fs_pick_show))
-        elif self.settings.data.get("backend") == "gdrive":
-            items.append(("Sign in with Google", lambda: self.connect(interactive=True)))
-        else:
-            items.append(("Connect", self.connect))
+        if self.backend is None:
+            if self.offline:
+                items.append(("Reconnect", lambda: self.connect(announce=True)))
+            elif self.settings.data.get("backend") == "gdrive":
+                items.append(("Sign in with Google", lambda: self.connect(interactive=True)))
+            else:
+                items.append(("Connect", self.connect))
         items.append((f"Sort: {SORTS.get(self.settings.data.get('fs_sort', 'last_played'), 'Last played')}",
                       self._fs_next_sort))
         if self.update_info:
@@ -781,6 +784,8 @@ class FullscreenMixin:
             hint = "Saves are uploaded automatically when the game closes."
         elif not gs.get("local_path"):
             hint = "Its save folder isn't set on this PC: choose Find save folder (or set it in desktop mode)."
+        elif self.backend is None and self.offline:
+            hint = "Offline — Play still works; saves sync when you're back online."
         elif self.backend is None:
             hint = "Not connected to the cloud — sign in from the menu (☰)."
         elif gs.get("last_sync"):
