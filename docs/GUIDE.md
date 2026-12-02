@@ -49,10 +49,10 @@ as plain text: anyone who can open that can read them. Delete the file to remove
   “Playing” after you quit, press **Playing…** (or Options → Game has closed) to stop tracking.
 - Turn off “Sync automatically” in the Game tab for games you want to sync by hand.
 - **Desktop shortcuts:** right-click a game's cover (or its Options menu) → **Add desktop shortcut**. The shortcut
-  plays the game through the app, exactly like Play: saves are synced before and after and playtime is counted.
-  If the app isn't open it starts in the tray first and plays once the library has loaded. It has the game's
-  icon when its .exe (or emulator) is set on this PC. Shortcuts point at where the app is now, so make them
-  again if you move the `MareSaveSync` folder or rename the game.
+  starts the game's own .exe (or its emulator with the ROM) directly, with the launch options set in the app, and
+  has the game's icon. The app isn't involved, so saves are **not** synced before and after; if the app is
+  running it still notices the game and counts its playtime. Set the game's .exe on this PC first, and make the
+  shortcut again if you move the game or change its .exe or launch options.
 - Achievements are not synced
 - **View → Playtime stats…** shows your playtime on all PCs together: this week, the last 30 days and all
   time, hours per week for the last 12 weeks (a chart, or the same as a table; hover a week to see its games),

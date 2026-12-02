@@ -12,7 +12,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from .paths import APP_HOME, ASSETS, FROZEN, RES_DIR, SOURCE_ROOT
+from .paths import ASSETS, FROZEN, RES_DIR, SOURCE_ROOT
 
 try:
     import psutil
@@ -231,7 +231,8 @@ def set_startup(enabled: bool) -> None:
 
 
 # ------------------------------------------------------------- desktop shortcuts
-PLAY_ARG = "--play"                 # MareSaveSync.exe --play "<game>": play it through the app (see ui/app.py main)
+PLAY_ARG = "--play"     # MareSaveSync.exe --play "<game>": play it through the app (see ui/app.py main); what
+                        # older desktop shortcuts start, so it keeps working for them
 
 
 def _guid(text: str):
@@ -305,16 +306,17 @@ def _save_lnk(path: Path, target: str, args: str, folder: str, desc: str, icon: 
             ole.CoUninitialize()
 
 
-def create_game_shortcut(game: str, icon: str | None = None) -> Path:
-    """Put a shortcut on the desktop that plays `game` through this app, so its saves are synced and its playtime
-    is counted as with Play. icon: a program to take the icon from (the game's .exe); else the app's. Replaces a
-    shortcut already there. Returns its path; OSError if it couldn't be made."""
+def create_game_shortcut(game: str, program: str, args: str = "") -> Path:
+    """Put a shortcut on the desktop that starts `game` directly: `program` (the game's .exe set in the app, or
+    its emulator) with `args`, in the program's folder. The app isn't involved, so saves aren't synced before and
+    after; a running app still notices the game and counts its playtime. Replaces a shortcut already there.
+    Returns its path; OSError if it couldn't be made."""
     if sys.platform != "win32":
         raise OSError("Desktop shortcuts are only available on Windows.")
-    exe, pre = app_command()
+    target = Path(program)
     path = game_shortcut_path(game)
-    _save_lnk(path, exe, subprocess.list2cmdline([*pre, PLAY_ARG, game]), str(APP_HOME),
-              f"Play {game} with Mare Save Sync"[:259], icon or (exe if FROZEN else str(ASSETS / "icon.ico")))
+    icon = str(target) if target.suffix.lower() == ".exe" else str(ASSETS / "icon.ico")
+    _save_lnk(path, str(target), args or "", str(target.parent), f"Play {game}"[:259], icon)
     if not path.is_file():
         raise OSError("Windows didn't create the shortcut.")
     return path

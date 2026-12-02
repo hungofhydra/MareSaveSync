@@ -107,16 +107,22 @@ class PlayMixin:
 
     # ------------------------------------------------- desktop shortcuts
     def add_desktop_shortcut(self, g):
-        """A desktop shortcut that plays the game through the app (launcher.create_game_shortcut)."""
+        """A desktop shortcut that starts the game's own .exe (or its emulator with the ROM) directly, with the
+        launch options set in the app (launcher.create_game_shortcut)."""
         if g not in self.all_games:
             return
+        cmd = self.launch_command(g)
+        if cmd is None:
+            problem = self._emulator_problem(g) or (f"Set {g}'s .exe on this PC first (its Game tab), "
+                                                    "then add the shortcut.")
+            self.tell(APP_TITLE, f"Couldn't add a desktop shortcut for {g}:\n{problem}", "warning")
+            return
+        program, args = cmd
         path = launcher.game_shortcut_path(g)
         if path.exists() and not self.confirm(APP_TITLE, f"The desktop already has a shortcut called "
                                               f"“{path.stem}”.\n\nReplace it?"):
             return
-        program = (self.launch_command(g) or (None,))[0]       # the game's .exe, or its emulator's
-        icon = program if program and program.lower().endswith(".exe") else None      # else the app's icon
-        self.run_bg(f"Adding a desktop shortcut for {g}", lambda: launcher.create_game_shortcut(g, icon),
+        self.run_bg(f"Adding a desktop shortcut for {g}", lambda: launcher.create_game_shortcut(g, program, args),
                     lambda p: self.note(f"{g}: shortcut added to the desktop"),
                     failed=lambda ex: self.tell(APP_TITLE, f"Couldn't add a desktop shortcut for {g}:\n{ex}",
                                                 "error"))
