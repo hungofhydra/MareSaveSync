@@ -16,6 +16,7 @@ from ..core.diff import auto_direction, compute_diff
 from ..core.playtime import aggregate_stats
 from ..core.settings import Settings
 from .. import launcher
+from ..discord import DiscordPresence
 from ..paths import ASSETS, PortableError, app_dir
 from .artwork import ArtworkMixin
 from .details import DetailsMixin
@@ -80,6 +81,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         self.entries: dict = {}
         self.stats_all: dict = aggregate_stats([{"games": self.settings.data.get("my_stats", {})}])
         self.sessions: dict = {}
+        self.discord = DiscordPresence(log=self.log_ts)     # the game being played, in the Discord status
         self.busy = False
         self.q: queue.Queue = queue.Queue()
         self.art_q: queue.Queue = queue.Queue()

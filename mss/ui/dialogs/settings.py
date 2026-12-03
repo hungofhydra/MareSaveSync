@@ -86,6 +86,17 @@ class SettingsDialog(tk.Toplevel):
         st = group(left, "Startup")
         check(st, "Start Mare Save Sync with Windows (minimized)", self.startup, self._toggle_startup).pack(anchor="w")
 
+        dc = group(left, "Discord")
+        self.discord = tk.BooleanVar(value=s.get("discord_presence", True))
+        box = check(dc, "Show the game I'm playing in my Discord status", self.discord, self._toggle_discord)
+        box.pack(anchor="w")
+        if not app.discord.available:
+            box.configure(state="disabled")
+            label(dc, "Not available in this build (no Discord client ID built in).", muted=True).pack(anchor="w")
+        else:
+            label(dc, "Needs the Discord app running on this PC, with Activity Status on.", muted=True).pack(
+                anchor="w")
+
         up = group(left, "Updates")
         label(up, f"This is {APP_TITLE} {updater.current_text()}.").pack(anchor="w", pady=(0, 4))
         check(up, "Check for updates automatically (you're asked before installing)", self.check_updates,
@@ -165,6 +176,11 @@ class SettingsDialog(tk.Toplevel):
         except OSError as ex:
             self.startup.set(False)
             messagebox.showerror("Startup", str(ex), parent=self)
+
+    def _toggle_discord(self):
+        self.app.settings.data["discord_presence"] = self.discord.get()
+        self.app.settings.save()
+        self.app.update_discord()
 
     def _save_check_updates(self):
         self.app.settings.data["check_updates"] = self.check_updates.get()

@@ -340,6 +340,30 @@ class PlayMixin:
         self._layout_grid()
         self._update_controls()
         self.set_tray_text(f"playing {', '.join(self.sessions)}")
+        self.update_discord()
+
+    # ------------------------------------------------- Discord status
+    def update_discord(self):
+        """Show the game being played (the one started last, if several) in the Discord status, or nothing."""
+        if self.discord.available:
+            self.discord.set(self._discord_activity() if self.settings.data.get("discord_presence", True)
+                             else None)
+
+    def _discord_activity(self):
+        if not self.sessions:
+            return None
+        g, sess = max(self.sessions.items(), key=lambda kv: kv[1].started)
+        act = {"type": 0,                       # "Playing …"
+               "details": g[:128],
+               "status_display_type": 2,        # the member list says "Playing <game>", not "Playing Mare Save Sync"
+               "timestamps": {"start": int(sess.started)}}
+        total = self.stats_all.get(g, {}).get("seconds", 0)
+        if total >= 60:
+            act["state"] = f"{fmt_play_long(total)} played"
+        cover = self.art_info(g).get("grid") or ""
+        if cover.startswith("https://") and len(cover) <= 256:     # Discord shows images from public links
+            act["assets"] = {"large_image": cover, "large_text": g[:128]}
+        return act
 
     # ------------------------------------------------- games started elsewhere
     WATCH_EVERY = 5         # seconds between looks at the running processes
@@ -372,6 +396,7 @@ class PlayMixin:
             self._run_after_command(g, seconds, (self.launch_command(g) or (None,))[0])
         self.refresh_tray_menu()
         self.set_tray_text(f"playing {', '.join(self.sessions)}" if self.sessions else "")
+        self.update_discord()
         if not self.sessions:
             self.task_game.pack_forget()
         else:
