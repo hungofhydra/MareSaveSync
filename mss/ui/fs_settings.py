@@ -47,6 +47,9 @@ class FsSettingsMixin:
                  self._fs_toggle_rumble),
                 ("Start in Fullscreen mode", on(d.get("start_fullscreen")), self._fs_toggle("start_fullscreen")),
                 ("Start with Windows (minimized)", on(launcher.get_startup()), self._fs_toggle_startup),
+                ("Show the game I'm playing in Discord",
+                 on(d.get("discord_presence", True)) if self.discord.available else "Not available in this build",
+                 self._fs_toggle_discord if self.discord.available else None),
                 ("Mirror deletions when syncing", on(self.mirror_var.get()), self._fs_toggle_mirror),
                 ("Check for updates automatically", on(d.get("check_updates", True)),
                  self._fs_toggle("check_updates", True)),
@@ -75,6 +78,10 @@ class FsSettingsMixin:
     def _fs_toggle_rumble(self):
         self._fs_toggle("fs_rumble", True)()
         self.fs_rumble([(0.45, 0.25)])          # switched on: this is what it feels like
+
+    def _fs_toggle_discord(self):
+        self._fs_toggle("discord_presence", True)()
+        self.update_discord()
 
     def _fs_toggle_startup(self):
         try:

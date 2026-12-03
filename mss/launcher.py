@@ -119,7 +119,7 @@ class GameSession(threading.Thread):
         self.game, self.exe, self.args, self.on_end = game, exe, args, on_end
         self.attach_started = attach_started
         self.stop_event = threading.Event()
-        self.started = None
+        self.started = min(attach_started, time.time()) if attach_started else time.time()
 
     def stop_tracking(self):
         self.stop_event.set()
@@ -128,10 +128,7 @@ class GameSession(threading.Thread):
         exe = Path(self.exe)
         folder = exe.parent
         proc = None
-        if self.attach_started:
-            self.started = min(self.attach_started, time.time())
-        else:
-            self.started = time.time()
+        if not self.attach_started:
             try:
                 with _no_bundle_dll_dir():
                     if exe.suffix.lower() in (".exe", ".bat", ".cmd") or sys.platform != "win32":

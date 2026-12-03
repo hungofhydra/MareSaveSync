@@ -136,7 +136,7 @@ other Windows handhelds (their built-in controls count as an Xbox controller).
 - **Sounds and vibration:** moving, choosing and going back make quiet sounds, and a question has its own. The
   controller vibrates when something fails (two short knocks) or a save conflict needs you (one long one). Both
   can be switched off in ☰ → Settings, or in the desktop Settings → Fullscreen mode.
-- **☰ → Settings:** sounds, vibration, start in fullscreen mode, start with Windows, mirror deletions, update
+- **☰ → Settings:** sounds, vibration, start in fullscreen mode, start with Windows, Discord status, mirror deletions, update
   checks, the SteamGridDB key and this PC's name (typed on the on-screen keyboard). **A** changes the selected one.
 - A game's page → **⋯ More:** **Show save files** lists the comparison with the cloud (differences first; **A** on a
   file shows both sides and can exclude it or its folder, **X** compares again), plus Sync automatically, Launch
@@ -152,6 +152,13 @@ _exit full screen experience when the launcher closes_ option works when you cho
 Only one copy of the app runs at a time. Starting it again (from AnyFSE, a shortcut, …) brings the copy that is
 already running — for example the one waiting in the tray after **Start with Windows** — to the front;
 with `--fullscreen` it switches to fullscreen mode.
+
+**Discord status:** while a game is running (started with Play, from the tray or a shortcut, or noticed
+running), your Discord status shows **Playing** _the game_ with its cover, how long this session has lasted and
+your total playtime. It needs the Discord desktop app running on the same PC, with activity sharing switched on
+(Discord's User Settings → Activity Privacy). If Discord starts after the game, the status appears within about 20
+seconds. It's cleared when the game closes. Turn it off in Settings → Discord (or fullscreen mode's ☰ → Settings).
+Your own covers (picked from a file) aren't shown, since Discord can only show pictures from a web link.
 
 **The tray icon** (next to the clock; minimizing puts the app there): click it to open the
 app, or right-click for your 6 most recently played games: pick one to play it straight from the tray (its saves
@@ -213,6 +220,12 @@ update itself (`mss/updater.py`). Google sign-in is built
 in from the repository secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Settings → Secrets and variables →
 Actions); without them the release still builds, just without built-in sign-in.
 
+The Discord status needs a Discord application: create one at
+[discord.com/developers/applications](https://discord.com/developers/applications) (name it `Mare Save Sync`,
+which Discord shows under the game) and put its **Application ID** in the repository secret `DISCORD_CLIENT_ID`,
+or in `.env` as `DISCORD_CLIENT_ID=` for a build of your own (see `.env_example`). Without it the release still
+builds, and the Discord setting says it isn't available.
+
 ### Project layout
 
 ```
@@ -223,12 +236,14 @@ mss/
   applog.py             the log file (data\logs), tracebacks of errors, the bug report text
   updater.py            check GitHub releases, download an update and swap it in (--finish-update)
   instance.py           one copy at a time: a second start hands over to the running one
+  discord.py            the Discord status (Rich Presence over Discord's local pipe)
+  buildenv.py           values built in from .env (Google and Discord client IDs)
   core/                 no GUI: scan.py, excludes.py, diff.py, sync.py, compare.py, playtime.py, settings.py,
                         folders.py, savepaths.py (paths that work on every PC), detect.py (finding save folders),
                         installs.py (where Steam / Epic / GOG installed a game, and its .exe),
                         emulators.py (emulator presets and launch arguments), commands.py (a game's commands
                         before and after it), mine.py (your status, tags and notes), keys.py (API keys in the cloud)
-  storage/              cloud backends: folder.py, gdrive.py (+ oauth_client.py reading .env), common.py
+  storage/              cloud backends: folder.py, gdrive.py (+ oauth_client.py, the Google client), common.py
   providers/            online services: sgdb.py (SteamGridDB API), igdb.py (IGDB API), steam.py (Steam store details),
                         wikipedia.py, ludusavi.py (Ludusavi's list of save locations)
   art/                  cover art: sources.py (registry), images.py (local cache)

@@ -36,7 +36,7 @@ and mark each game *Playing*, *Backlog*, *Completed* and so on, with your own ta
 
 ### ⏱ See how much you really play
 Playtime is counted on every PC and added together: this week, the last 30 days, all time, week by week, and
-per PC.
+per PC. Your friends can see it too: while you play, your Discord status shows the game, with its cover.
 
 <p align="center">
   <img src="docs/images/stats.jpg" alt="The Playtime window: totals for this week, the last 30 days and all time, a weekly bar chart, and hours per game on each PC" width="760">

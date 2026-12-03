@@ -31,12 +31,14 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --upgrade pip pyinstaller -r requirements.txt
 
-      - name: Google sign-in client (.env from repository secrets)
+      - name: Google sign-in and Discord clients (.env from repository secrets)
         shell: pwsh
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
         run: |
+          $lines = @()
           if ($env:GOOGLE_CLIENT_ID -and $env:GOOGLE_CLIENT_SECRET) {
             # a stray character (e.g. a byte-order mark from pasting) makes Google answer "OAuth client was not found"
             foreach ($n in 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET') {
@@ -45,11 +47,20 @@ jobs:
                 exit 1
               }
             }
-            "GOOGLE_CLIENT_ID=$env:GOOGLE_CLIENT_ID`nGOOGLE_CLIENT_SECRET=$env:GOOGLE_CLIENT_SECRET" |
-              Out-File -Encoding ascii .env
+            $lines += "GOOGLE_CLIENT_ID=$env:GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET=$env:GOOGLE_CLIENT_SECRET"
           } else {
             Write-Output "::warning::GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET secrets not set: building without Google sign-in."
           }
+          if ($env:DISCORD_CLIENT_ID) {
+            if ($env:DISCORD_CLIENT_ID -notmatch '^\d+$') {
+              Write-Output "::error::Secret DISCORD_CLIENT_ID must be the Discord application's numeric Application ID. Set it again."
+              exit 1
+            }
+            $lines += "DISCORD_CLIENT_ID=$env:DISCORD_CLIENT_ID"
+          } else {
+            Write-Output "::warning::DISCORD_CLIENT_ID secret not set: building without the Discord status."
+          }
+          if ($lines) { $lines -join "`n" | Out-File -Encoding ascii .env }
 
       - name: Release version
         id: ver
