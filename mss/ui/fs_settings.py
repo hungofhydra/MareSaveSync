@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from .. import launcher, updater
 from ..art import sources as art_sources
+from ..info import format as info_format
 from ..info import sources as info_sources
 from ..core import mine
 from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE
 from ..core.playtime import fmt_play_long
 from ..core.util import escape_pattern, fmt_time, human_size
+from .fs_themes import NAMES as THEME_NAMES
 from .fullscreen import FS
 
 STATUS = {CHANGED: ("Different", FS["amber"]), LOCAL_ONLY: ("▲  Only on this PC", FS["blue"]),
@@ -43,7 +45,9 @@ class FsSettingsMixin:
         """[(label, value shown, action or None)]."""
         d = self.settings.data
         on = lambda v: "On" if v else "Off"  # noqa: E731
-        rows = [("Sounds in Fullscreen mode", on(d.get("fs_sounds", True)), self._fs_toggle("fs_sounds", True)),
+        rows = [("Theme", THEME_NAMES[self.fs_theme_key()], self.fs_pick_theme),
+                ("Animations", on(d.get("fs_motion", True)), self._fs_toggle("fs_motion", True)),
+                ("Sounds in Fullscreen mode", on(d.get("fs_sounds", True)), self._fs_toggle("fs_sounds", True)),
                 ("Controller vibration on errors and save conflicts", on(d.get("fs_rumble", True)),
                  self._fs_toggle_rumble),
                 ("Start in Fullscreen mode", on(d.get("start_fullscreen")), self._fs_toggle("start_fullscreen")),
@@ -202,7 +206,7 @@ class FsSettingsMixin:
         gs = self.settings.data["games"].get(g, {})
         auto = gs.get("auto_sync", True)
         mi = self.mine(g)
-        choices = [("Show save files", "files"),
+        choices = [("About this game", "about"), ("Show save files", "files"),
                    (f"Status: {mine.status_name(mi) or 'none'}", "status"),
                    (f"Tags: {_short(mine.tags_text(mi))}", "tags"),
                    (f"My notes: {_short(mi.get('notes', '').replace(chr(10), ' '), 28)}", "notes"),
@@ -215,7 +219,9 @@ class FsSettingsMixin:
             choices.append(("Look for the save folder again", "find"))
         choices.append(("Close", None))
         pick = self._fs_ask(g, "", choices, cancel=None)
-        if pick == "files":
+        if pick == "about":
+            self._fs_about(g)
+        elif pick == "files":
             self.fs_open_files(g)
         elif pick == "status":
             choices = [(name, key) for key, name in mine.STATUSES.items()] + [("No status", ""), ("Cancel", None)]
@@ -256,6 +262,18 @@ class FsSettingsMixin:
                     self.cmd_vars[pick].set(text)
         elif pick == "find":
             self.when_idle(lambda: self.find_saves(g, explicit=True))
+
+    def _fs_about(self, g):
+        """The game's description and details (most themes show only its art)."""
+        info = self.game_info(g)
+        if not info_format.found(info):
+            self._fs_ask(g, "There's no information about this game.", [("Close", None)], cancel=None)
+            return
+        desc = info.get("description") or ""
+        if len(desc) > 900:
+            desc = desc[:900].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
+        text = "\n".join([ln for ln in info_format.summary(info) if ln] + ["", desc])
+        self._fs_ask(info.get("name") or g, text.strip(), [("Close", None)], cancel=None)
 
     def _fs_notes(self, g):
         """Read a game's notes. Writing is by adding a line with the on-screen keyboard (a long note can't be

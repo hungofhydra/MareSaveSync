@@ -121,11 +121,30 @@ other Windows handhelds (their built-in controls count as an Xbox controller).
 
 - Open it with **View → Fullscreen mode**, **F11**, or Settings → Fullscreen mode → **Open Fullscreen mode**.
   Tick **Start in Fullscreen mode** (off by default) to always start in it, or start the app with `--fullscreen`.
-- The selected game's art fills the screen and the library is a row of covers below it, most recently played
-  first (☰ → **Sort** changes the order). **A** opens a game (Play, Sync up, Sync down, Check saves), **X** plays
-  it, **Y** searches the library, **LB / RB** page through the covers, **☰** opens the menu (Add game, Desktop
+- The selected game's art fills the screen and you pick from the library next to it, most recently played first
+  (☰ → **Sort** changes the order). **A** opens a game (Play, Sync up, Sync down, Check saves), **X** plays
+  it, **Y** searches the library, **LB / RB** page through the games, **☰** opens the menu (Add game, Desktop
   mode, Exit, …), **B** goes back or clears the search. The keyboard works too (arrows, Enter, Esc, Tab for the
   menu), and so do touch and the mouse.
+- **Themes:** ☰ → **Theme** changes how it all looks. ◀ ▶ flips through the themes with your own games, **A** keeps
+  the one you see, **B** goes back to the one you had. (The desktop Settings → Fullscreen mode has the list too.)
+
+  | Theme | |
+  |---|---|
+  | **Gallery** | One game's art fills the screen, small covers in the corner (the default) |
+  | **Panels** | Tall slices of every game's art; the selected one opens wide |
+  | **Marquee** | Wide covers along the bottom |
+  | **Reel** | Wide covers down the side (▲ ▼ moves) |
+  | **Moonrise** | Games as moons; opening one spreads its art over the screen |
+  | **Shelf** | Boxed games on a shelf; the selected one turns to face you |
+  | **Slash** | Slashed bars in each game's own colour (▲ ▼ moves) |
+  | **Hand** | A hand of cards; opening a game plays it |
+  | **Classic** | The original look, with each game's details |
+
+  The themes show little text: a game's status appears on the home screen only when its saves need attention, and
+  its description is under its page → ⋯ More → **About this game**. Marquee and Reel use a wide cover for each game,
+  looked up on SteamGridDB the first time you choose one of them (without one it's made from the banner and logo).
+  Pick another in **Game info & artwork…** → Wide cover. **Animations** can be switched off in ☰ → Settings.
 - **Add game** (☰) works with the controller: type the name on the on-screen keyboard (**A** types, **X**
   deletes, **Y** is a space, **LB** is Shift, **☰** is Done), pick which game it is (needs a SteamGridDB key, see
   Cover art), pick its program from where Steam, the Epic Games Launcher or GOG installed it, and confirm the
@@ -136,7 +155,7 @@ other Windows handhelds (their built-in controls count as an Xbox controller).
 - **Sounds and vibration:** moving, choosing and going back make quiet sounds, and a question has its own. The
   controller vibrates when something fails (two short knocks) or a save conflict needs you (one long one). Both
   can be switched off in ☰ → Settings, or in the desktop Settings → Fullscreen mode.
-- **☰ → Settings:** sounds, vibration, start in fullscreen mode, start with Windows, Discord status, mirror deletions, update
+- **☰ → Settings:** theme, animations, sounds, vibration, start in fullscreen mode, start with Windows, Discord status, mirror deletions, update
   checks, the SteamGridDB key and this PC's name (typed on the on-screen keyboard). **A** changes the selected one.
 - A game's page → **⋯ More:** **Show save files** lists the comparison with the cloud (differences first; **A** on a
   file shows both sides and can exclude it or its folder, **X** compares again), plus Sync automatically, Launch
@@ -255,6 +274,7 @@ mss/
     update.py           the Update button, Help → Check for updates…
     fullscreen.py       fullscreen mode (controller UI); gamepad.py reads the Xbox controller (XInput) and
                         makes it rumble;  fs_sound.py  its sounds (generated tones)
+    fs_themes.py        fullscreen mode's themes, and what moves and fades in them;  fs_art.py  draws their pictures
     fs_keyboard.py      the on-screen keyboard;  fs_add.py  Add game in fullscreen mode
     fs_settings.py      settings, a game's options and its save files in fullscreen mode;  fs_stats.py  playtime
     theme.py  widgets.py  theme_art.py (banner/icon drawing)

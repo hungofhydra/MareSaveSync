@@ -5,6 +5,8 @@ import tkinter as tk
 
 from ..art import images
 from ..art import sources as art_sources
+from ..providers import sgdb
+from .fs_themes import wants_tiles
 from .theme import TILE_H, TILE_W
 
 try:
@@ -68,17 +70,32 @@ class ArtworkMixin:
                         b.write_art(g, art)
                     except src.error as ex:
                         self.log_ts(f"Artwork for {g}: {ex}")
+                art = self._add_wide_cover(b, g, art)
                 if art:
                     self._sync_art_files(b, g, art)
                 self.q.put(("art", g, art or {}))
             except Exception as ex:
                 self.log_ts(f"Artwork for {g} failed: {ex}")
 
+    def _add_wide_cover(self, b, g, art):
+        """Artwork chosen before there were wide covers ("tile") gets one, if the fullscreen theme shows them."""
+        key = self.settings.data.get("sgdb_key")
+        if not key or not art or not art.get("sgdb_id") or "tile" in art or not wants_tiles(self.fs_theme_key()):
+            return art
+        try:
+            imgs = sgdb.SGDB(key).images("tiles", art["sgdb_id"])
+        except Exception as ex:
+            self.log_ts(f"Wide cover for {g}: {ex}")
+            return art
+        art = dict(art, tile=imgs[0]["url"] if imgs else "")
+        b.write_art(g, art)
+        return art
+
     def _sync_art_files(self, b, g, art):
         """Cache each image locally (from the cloud, else its URL) and keep the cloud copy matching the choice."""
         cloud = b.art_files(g)
         wanted = set()
-        for k in ("grid", "hero", "logo"):
+        for k in ("grid", "hero", "logo", "tile"):
             ident = art.get(k)
             if not ident:
                 continue

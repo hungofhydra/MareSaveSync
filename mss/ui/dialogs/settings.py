@@ -5,11 +5,13 @@ import tkinter as tk
 from typing import TYPE_CHECKING
 import json
 from pathlib import Path
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 
 from ... import APP_TITLE, launcher, storage, updater
 from ...paths import app_dir
-from ..theme import UIB, T
+from ..fs_themes import ABOUT as THEME_ABOUT
+from ..fs_themes import NAMES as THEME_NAMES
+from ..theme import UI, UIB, T
 from ..widgets import Btn, TitleBar, check, label
 
 if TYPE_CHECKING:
@@ -142,6 +144,19 @@ class SettingsDialog(tk.Toplevel):
         label(fs, "A full-screen view for handheld PCs, made for an Xbox controller\n"
                   "(like Steam Big Picture). F11 switches it on and off.", justify="left").pack(anchor="w", pady=(0, 6))
         check(fs, "Start in Fullscreen mode", self.start_fs, self._save_start_fs).pack(anchor="w")
+        row = tk.Frame(fs, bg=T["face"])
+        row.pack(anchor="w", pady=(4, 2))
+        label(row, "Theme:").pack(side="left")
+        self.fs_theme = tk.StringVar(value=THEME_NAMES[app.fs_theme_key()])
+        cb = ttk.Combobox(row, textvariable=self.fs_theme, values=list(THEME_NAMES.values()), state="readonly",
+                          width=14, font=UI)
+        cb.pack(side="left", padx=6)
+        self.fs_about = label(row, THEME_ABOUT[app.fs_theme_key()], muted=True, wraplength=230, justify="left")
+        self.fs_about.pack(side="left")
+        cb.bind("<<ComboboxSelected>>", lambda e: self._save_fs_theme())
+        self.fs_motion = tk.BooleanVar(value=s.get("fs_motion", True))
+        check(fs, "Animations", self.fs_motion,
+              lambda: self._save_flag("fs_motion", self.fs_motion)).pack(anchor="w")
         self.fs_sounds = tk.BooleanVar(value=s.get("fs_sounds", True))
         self.fs_rumble = tk.BooleanVar(value=s.get("fs_rumble", True))
         check(fs, "Sounds when you move around and choose things", self.fs_sounds,
@@ -193,6 +208,11 @@ class SettingsDialog(tk.Toplevel):
     def _save_flag(self, key, var):
         self.app.settings.data[key] = var.get()
         self.app.settings.save()
+
+    def _save_fs_theme(self):
+        key = next(k for k, name in THEME_NAMES.items() if name == self.fs_theme.get())
+        self.fs_about.configure(text=THEME_ABOUT[key])
+        self.app.set_fs_theme(key)
 
     def _save_start_fs(self):
         self.app.settings.data["start_fullscreen"] = self.start_fs.get()

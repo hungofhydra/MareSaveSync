@@ -12,6 +12,7 @@ API = "https://www.steamgriddb.com/api/v2"
 _STATIC = {"mimes": "image/png,image/jpeg,image/webp", "types": "static", "nsfw": "false"}
 PARAMS = {
     "grids": dict(_STATIC, dimensions="600x900,342x482,660x930"),   # portrait covers
+    "tiles": dict(_STATIC, dimensions="460x215,920x430"),          # wide covers, with the game's name
     "heroes": dict(_STATIC),
     "logos": dict(_STATIC, mimes="image/png,image/webp"),
 }
@@ -53,13 +54,13 @@ class SGDB:
         return self._get(f"/games/id/{game_id}", {"platformdata": platforms}) or {}
 
     def images(self, kind: str, game_id: int) -> list[dict]:
-        return self._get(f"/{kind}/game/{game_id}", PARAMS[kind])
+        return self._get(f"/{'grids' if kind == 'tiles' else kind}/game/{game_id}", PARAMS[kind])
 
     def art_for(self, game_id: int, name: str = "", grid_url: str | None = None,
-                hero_url: str | None = None) -> dict:
+                hero_url: str | None = None, tile_url: str | None = None) -> dict:
         art = {"sgdb_id": game_id, "sgdb_name": name}
-        picked = {"grid": grid_url, "hero": hero_url}
-        for kind, key in (("grids", "grid"), ("heroes", "hero"), ("logos", "logo")):
+        picked = {"grid": grid_url, "hero": hero_url, "tile": tile_url}
+        for kind, key in (("grids", "grid"), ("heroes", "hero"), ("logos", "logo"), ("tiles", "tile")):
             if picked.get(key):
                 art[key] = picked[key]
                 continue

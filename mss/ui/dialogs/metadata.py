@@ -34,6 +34,7 @@ if TYPE_CHECKING:
 KINDS = {
     "grid": dict(api="grids", noun="cover", w=100, h=150, cols=4),
     "hero": dict(api="heroes", noun="banner", w=212, h=68, cols=2),
+    "tile": dict(api="tiles", noun="wide cover", w=140, h=65, cols=3),       # for fullscreen mode's wide themes
 }
 
 
@@ -54,7 +55,7 @@ class MetadataDialog(tk.Toplevel):
         self.results: list = []
         self.thumbs: list = []
         self.infos: dict = {}       # result id -> info dict (None while loading / if the lookup failed)
-        self.kind = "grid"          # which images are showing: "grid" (covers) or "hero" (banners)
+        self.kind = "grid"          # which images are showing: a key of KINDS
         self.imgs = {k: [] for k in KINDS}
         self.loaded = {k: None for k in KINDS}      # game id the images in .imgs are (being) loaded for
         self.chosen = {k: None for k in KINDS}
@@ -303,12 +304,12 @@ class MetadataDialog(tk.Toplevel):
         self._bg(work, done)
 
     def _image_status(self):
-        noun, other = KINDS[self.kind]["noun"], "banner" if self.kind == "grid" else "cover"
+        noun = KINDS[self.kind]["noun"]
         n = len(self.imgs[self.kind])
         if not self._selected():
             return
         self.status.configure(text=f"{n} {noun}(s). Click one to choose it." if n
-                              else f"No {noun}s for this game — the {other} and logo will still be used.")
+                              else f"No {noun}s for this game — the other images will still be used.")
 
     def pick_file(self):
         k, noun = self.kind, KINDS[self.kind]["noun"]
@@ -383,7 +384,8 @@ class MetadataDialog(tk.Toplevel):
             if not r:            # own images only, nothing to look up: keep the rest of the current art
                 keep = {} if self.add else {k: v for k, v in self.app.art_info(self.game).items() if k != "none"}
                 return dict(keep, **custom), None
-            art = self.api.art_for(r["id"], r.get("name", ""), self.chosen["grid"], self.chosen["hero"])
+            art = self.api.art_for(r["id"], r.get("name", ""), self.chosen["grid"], self.chosen["hero"],
+                                   self.chosen["tile"])
             info = self.infos.get(r["id"])
             if info is None and self.info_api:
                 info = self.info_api.fetch(self.game, r["id"])
