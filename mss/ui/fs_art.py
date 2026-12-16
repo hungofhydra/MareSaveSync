@@ -206,8 +206,14 @@ def blurred(path, w: int, h: int, light: float = 0.6) -> Image.Image | None:
     return ImageEnhance.Brightness(ImageEnhance.Color(small.resize((w, h), Image.BICUBIC)).enhance(1.25)).enhance(light)
 
 
+def whole_art(hero, cover, w: int, h: int) -> Image.Image:
+    """The whole banner across the top of the screen, uncropped, its colours fading down behind what's below it."""
+    im = _open(hero) if hero else None
+    return theme_art.fill_centered(im, w, h, y_align=0) if im else full_art(None, cover, w, h)
+
+
 def full_art(hero, cover, w: int, h: int, target: float = 0.5) -> Image.Image:
-    """The banner over the whole screen; without one, the cover's colours; without that, the night sky."""
+    """The banner filling w × h, cropped; without one, the cover's colours; without that, the night sky."""
     return _crop(hero, w, h, target) or blurred(cover, w, h) or theme_art.night_sky(w, h)
 
 
@@ -457,8 +463,8 @@ def backdrop(theme: str, view: str, hero, cover, W: int, H: int) -> Image.Image:
         ImageDraw.Draw(orbit).ellipse((W // 2 - p(640), p(140), W // 2 + p(640), p(800)), outline=80,
                                       width=max(1, p(2)))
         return Image.composite(Image.new("RGB", (W, H), (255, 255, 255)), im, orbit)
-    target = {"reel": 0.62, "shelf": 0.72, "slash": 0.66, "hand": 0.69 if game else 0.5}.get(theme, 0.5)
-    im = full_art(hero, cover, W, H, target)
+    # an opened moon spreads from the moon (see moon()), so it has the same crop; the others show the whole banner
+    im = full_art(hero, cover, W, H) if theme == "moonrise" else whole_art(hero, cover, W, H)
     if theme == "marquee":
         return shade(im, "bottom", p(460 if game else 340), 0.85 if game else 0.75)
     if theme == "reel":

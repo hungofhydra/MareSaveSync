@@ -189,15 +189,30 @@ def cover_tile(path, w: int, h: int, title: str) -> Image.Image:
     return placeholder_cover(w, h, title)
 
 
+def _spread(src: Image.Image, w: int, h: int, x: int, y: int, fw: int, fh: int) -> Image.Image:
+    """w x h of soft colour around src (shown fw x fh at x, y): src mirrored at its own edges and blurred, so its
+    colours carry on from where it ends. Made small: it's only a blur."""
+    k = 160 / w
+    tw, th = max(1, round(fw * k)), max(1, round(fh * k))
+    sw, sh, x, y = 160, max(1, round(h * k)), round(x * k), round(y * k)
+    tile = src.resize((tw, th), Image.BOX)
+    small = Image.new("RGB", (sw, sh))
+    for i in range(-(x // tw) - 1, (sw - x) // tw + 1):
+        for j in range(-(y // th) - 1, (sh - y) // th + 1):
+            t = ImageOps.mirror(tile) if i % 2 else tile
+            small.paste(ImageOps.flip(t) if j % 2 else t, (x + i * tw, y + j * th))
+    return small.filter(ImageFilter.GaussianBlur(7)).resize((w, h), Image.BICUBIC)
+
+
 def fill_centered(src: Image.Image, w: int, h: int, y_align: float = 0.5) -> Image.Image:
     """src filling w x h, centred. If its shape is far from w:h, cropping would cut the subject off, so the whole
-    picture is shown over a blurred, enlarged copy of itself, its edges fading into it. y_align places a picture
+    picture is shown, its edges fading into a blur of its own colours. y_align places a picture
     that's wider than w:h vertically: 0 at the top, 0.5 in the middle."""
     if abs(src.width / src.height - w / h) / (w / h) <= 0.15:
         return ImageOps.fit(src, (w, h), Image.LANCZOS, centering=(0.5, 0.5))
-    img = ImageOps.fit(src, (w, h), Image.BILINEAR).filter(ImageFilter.GaussianBlur(24))
     fg = ImageOps.contain(src, (w, h), Image.LANCZOS)
     x, y = (w - fg.width) // 2, int((h - fg.height) * y_align)
+    img = _spread(src, w, h, x, y, fg.width, fg.height)
     ramp = Image.linear_gradient("L")                                # 0 at the top → 255 at the bottom
     mask = Image.new("L", fg.size, 255)
     fade_x, fade_y = max(1, fg.width // 5), max(1, fg.height // 5)

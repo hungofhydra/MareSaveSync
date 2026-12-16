@@ -75,6 +75,23 @@ class Centring(unittest.TestCase):
         self.assertAlmostEqual(self.focal([(240, 400, 40), (560, 720, 40)], 0.57), 0.5, delta=0.06)
 
 
+class WholeBanner(unittest.TestCase):
+    def test_backdrops_show_both_ends_of_a_banner(self):
+        im = Image.new("RGB", (960, 310), (90, 90, 90))
+        im.paste((255, 0, 0), (0, 0, 60, 310))
+        im.paste((0, 255, 0), (900, 0, 960, 310))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "hero.png")
+            im.save(path)
+            for W, H in ((1280, 720), (1280, 800), (1720, 720)):
+                with self.subTest(size=(W, H)):
+                    out = fs_art.whole_art(path, None, W, H)
+                    self.assertEqual(out.size, (W, H))
+                    left, right = out.getpixel((10, 100)), out.getpixel((W - 10, 100))
+                    self.assertGreater(left[0], left[1] + 100)
+                    self.assertGreater(right[1], right[0] + 100)
+
+
 class Choosing(unittest.TestCase):
     def test_unknown_theme_is_the_default(self):
         self.assertEqual(FakeApp().fs_theme_key(), DEFAULT)
