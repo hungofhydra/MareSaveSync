@@ -207,9 +207,9 @@ def blurred(path, w: int, h: int, light: float = 0.6) -> Image.Image | None:
 
 
 def whole_art(hero, cover, w: int, h: int) -> Image.Image:
-    """The whole banner across the top of the screen, uncropped, its colours fading down behind what's below it."""
+    """The whole banner, uncropped, stretched to fill the screen."""
     im = _open(hero) if hero else None
-    return theme_art.fill_centered(im, w, h, y_align=0) if im else full_art(None, cover, w, h)
+    return theme_art.fill_stretched(im, w, h) if im else full_art(None, cover, w, h)
 
 
 def full_art(hero, cover, w: int, h: int, target: float = 0.5) -> Image.Image:

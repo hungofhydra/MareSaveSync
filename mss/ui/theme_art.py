@@ -227,13 +227,20 @@ def fill_centered(src: Image.Image, w: int, h: int, y_align: float = 0.5) -> Ima
     return img
 
 
+def fill_stretched(src: Image.Image, w: int, h: int) -> Image.Image:
+    """The whole of src stretched to fill w x h. A portrait picture would be pulled far too wide, so it's cropped."""
+    if src.width < src.height:
+        return ImageOps.fit(src, (w, h), Image.LANCZOS, centering=(0.5, 0.35))
+    return src.resize((w, h), Image.LANCZOS)
+
+
 def fs_background(hero_path, w: int, h: int) -> Image.Image:
     """Fullscreen mode's backdrop: the game's hero art (or the night sky) filling the screen, darkened on the
     left, at the top and along the bottom so the text and the shelf of covers stay readable."""
     img = None
     if hero_path:
         try:
-            img = fill_centered(Image.open(hero_path).convert("RGB"), w, h, y_align=0)   # above the shelf of covers
+            img = fill_stretched(Image.open(hero_path).convert("RGB"), w, h)
         except Exception:
             img = None
     if img is None:
