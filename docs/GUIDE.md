@@ -47,11 +47,20 @@ as plain text: anyone who can open that can read them. Delete the file to remove
 - The app treats the game as running while its process — or any program inside the game's folder — is
   running, so launchers that start the real game and exit are handled. If it ever keeps saying
   “Playing” after you quit, press **Playing…** (or Options → Game has closed) to stop tracking.
+- **Started a game from Steam or a shortcut instead?** While the app is open (the tray is enough) it notices within a
+  few seconds, counts the playtime and syncs the saves when the game closes. Nothing can be downloaded before the
+  game starts, so if the cloud has newer saves a Windows notification says so: close the game without saving and
+  they're downloaded, then start it again. If you play on, you're asked which saves to keep when it closes.
+  Windows may hold notifications back while a game is fullscreen (Focus assist / Do not disturb).
+- **Played while the app was closed or offline?** The saves are uploaded the next time it connects or checks the
+  library, if only this PC's saves changed since the last sync. If the cloud's changed too, nothing is
+  touched: the game shows _⚠ Conflict_, and you're asked on Play. Games that have never been synced on this PC, or have no
+  .exe set, aren't uploaded this way. To have the app always there, turn on starting with Windows in Settings.
 - Turn off “Sync automatically” in the Game tab for games you want to sync by hand.
 - **Desktop shortcuts:** right-click a game's cover (or its Options menu) → **Add desktop shortcut**. The shortcut
   starts the game's own .exe (or its emulator with the ROM) directly, with the launch options set in the app, and
-  has the game's icon. The app isn't involved, so saves are **not** synced before and after; if the app is
-  running it still notices the game and counts its playtime. Set the game's .exe on this PC first, and make the
+  has the game's icon. The app isn't involved, so newer saves are **not** downloaded first; otherwise it's like any game
+  started outside the app (above). Set the game's .exe on this PC first, and make the
   shortcut again if you move the game or change its .exe or launch options.
 - Achievements are not synced
 - **View → Playtime stats…** shows your playtime on all PCs together: this week, the last 30 days and all
@@ -321,7 +330,7 @@ mss/
   PC uses the same list. Excluded files are never uploaded, downloaded or deleted. Good first rules:
   `*.log`, `Player.log`, crash dumps, shader caches.
 - **Library badges** show where each game stands: _✓ Synced_, _☁ Cloud is newer_ (another PC uploaded newer saves:
-  Play or Sync down gets them), _▲ Not uploaded_ (this PC has saves the cloud doesn't) and _⚠ Conflict_ (both changed).
+  Play or Sync down gets them), _▲ Not uploaded_ (this PC has saves the cloud doesn't; usually uploaded by itself, see Playing) and _⚠ Conflict_ (both changed).
   Every game is checked in the background after connecting, on Refresh, and every 30 minutes; a note says when
   games have newer saves in the cloud. Save files that haven't changed aren't read again.
 - **Sync up / Sync down** always rescan first and show a confirmation with what will be uploaded,

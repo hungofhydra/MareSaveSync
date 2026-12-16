@@ -388,7 +388,73 @@ class PlayMixin:
         if g in self.sessions or g not in self.all_games:
             return              # already tracked (e.g. started with Play a moment ago) or removed meanwhile
         self._start_session(g, attach_started=started)
-        self.notify(f"{g} is running — playtime is being counted and saves will be synced when it closes.")
+        if not self._syncs_itself(g):
+            self.notify(f"{g[:80]} is running — playtime is being counted.")
+        elif self.backend is None:              # checked once connected: see check_outside_games
+            self.notify(f"{g[:80]} is running — playtime is being counted. There's no connection to the cloud now; "
+                        "its saves will be synced later.")
+        else:
+            self._check_outside(g)
+
+    def _syncs_itself(self, g) -> bool:
+        gs = self.settings.data["games"].get(g, {})
+        return bool(gs.get("local_path")) and gs.get("auto_sync", True)
+
+    def check_outside_games(self):
+        """Just connected: look at the cloud saves of games that were already running."""
+        for g, sess in list(self.sessions.items()):
+            if sess.attach_started and g in self.all_games and self._syncs_itself(g):
+                self._check_outside(g)
+
+    def _check_outside(self, g):
+        """A game was started outside the app, so nothing was downloaded first: does the cloud have newer saves?
+        Only looks (in the background, whatever else the app is doing): the game is using its files."""
+        sess = self.sessions[g]
+
+        def work():
+            started = time.time()
+            try:
+                diff = self._diff(g, *self._scan(g))
+                self.q.put(("state", g, self._state_from(diff), started))
+                result = auto_direction(diff)
+            except Exception as ex:
+                self.log_ts(f"Checking the cloud saves of {g} failed: {ex}")
+                result = "failed"
+            self.q.put(("outside_checked", g, sess, result))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_outside_checked(self, g, sess, result):
+        if self.sessions.get(g) is not sess:
+            return                              # closed meanwhile: it's being synced
+        name = g[:80]                           # Windows notifications hold 255 characters
+        if result == "down":
+            self.note(f"{g}: the cloud has newer saves than the ones it's playing with")
+            self.notify(f"⚠ The cloud has newer saves for {name}. Close the game without saving to get them, "
+                        "then start it again.")
+        elif result == "ask":
+            self.note(f"{g}: its saves here and in the cloud are different")
+            self.notify(f"⚠ {name} has different saves on this PC and in the cloud. Close the game before playing on "
+                        "to choose which to keep.")
+        elif result == "failed":
+            self.notify(f"{name} is running — playtime is being counted, but its cloud saves couldn't be checked.")
+        else:
+            self.notify(f"{name} is running — playtime is being counted and saves will be synced when it closes.")
+
+    def can_catch_up(self, g, diff) -> bool:
+        """Whether saves changed while the app wasn't there to upload them (closed, or offline) can be uploaded now:
+        only this PC's changed since the last sync, and the game isn't running. Called from a background thread."""
+        gs = self.settings.data["games"].get(g, {})
+        if not self._syncs_itself(g) or not gs.get("base") or auto_direction(diff) != "up":
+            return False
+        program = (self.launch_command(g) or (None,))[0]
+        # not when it can't be told whether the game is running: its saves could be half-written
+        return bool(program) and launcher.psutil is not None and not launcher.running_under(Path(program).parent)
+
+    def _catch_up(self, g):
+        def start():
+            if self.backend is not None and g in self.all_games and g not in self.sessions:
+                self.auto_sync(g, "catch_up", lambda ok: None)
+        self.when_idle(start)
 
     def _on_game_end(self, g, seconds, err):
         sess = self.sessions.pop(g, None)
@@ -420,9 +486,13 @@ class PlayMixin:
         self._update_controls()
 
     def auto_sync(self, g, moment, then):
-        """moment "before": sync before launching (then(False) cancels launch). "after": upload after playing."""
+        """moment "before": sync before launching (then(False) cancels launch). "after": upload after playing.
+        "catch_up": upload what was played while the app was closed or offline; never asks or shows anything."""
         def failed(ex):
-            if moment == "before":
+            if moment == "catch_up":
+                self.log(f"Couldn't upload the saves for {g}: {ex}")      # tried again at the next check
+                then(False)
+            elif moment == "before":
                 self.show_window()
                 then(self.confirm(APP_TITLE, f"Couldn't check the cloud saves for {g}:\n{ex}\n\nPlay anyway?"))
             else:
@@ -454,6 +524,10 @@ class PlayMixin:
                 if not unread:
                     self.log(f"{g}: saves already in sync")
                 then(True)
+                return
+            if moment == "catch_up" and (direction != "up" or g in self.sessions):
+                self._set_state(g, self._state_from(diff))      # changed since it was checked: left for Play
+                then(False)
                 return
             if direction == "ask":
                 self._set_state(g, "conflict")
