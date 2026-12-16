@@ -43,6 +43,12 @@ def make_plan(diff, direction: str, mirror_deletes: bool = True) -> SyncPlan:
     return plan
 
 
+def _prune(d: Path, kind: str, keep: int) -> None:
+    """Keep the newest backups of each kind: the cloud ones, made more often, don't push out the local ones."""
+    for old in sorted(d.glob(f"*_{kind}.zip"))[:-keep]:
+        old.unlink(missing_ok=True)
+
+
 def backup_files(files: dict, game: str, keep: int = 20):
     """Zip local files ({cloud path: file on this PC}) that are about to be replaced or deleted."""
     files = {r: p for r, p in files.items() if Path(p).is_file()}
@@ -54,13 +60,12 @@ def backup_files(files: dict, game: str, keep: int = 20):
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
         for r, p in files.items():
             z.write(p, r)
-    for old in sorted(d.glob("*.zip"))[:-keep]:
-        old.unlink(missing_ok=True)
+    _prune(d, "before-sync-down", keep)
     return zp
 
 
 def backup_cloud(backend, game: str, rels, keep: int = 20):
-    """Zip the cloud versions of files that are about to be overwritten (used for conflicts)."""
+    """Zip the cloud versions of files that are about to be overwritten (in a conflict) or deleted."""
     if not rels:
         return None
     d = app_dir() / "backups" / safe_name(game)
@@ -69,8 +74,7 @@ def backup_cloud(backend, game: str, rels, keep: int = 20):
     with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
         for r in rels:
             z.writestr(r, backend.read_bytes(game, r))
-    for old in sorted(d.glob("*.zip"))[:-keep]:
-        old.unlink(missing_ok=True)
+    _prune(d, "cloud-before-sync-up", keep)
     return zp
 
 
@@ -80,7 +84,7 @@ def execute_plan(plan: SyncPlan, backend, game: str, roots: dict, log=print):
     i = 0
     backup = None
     if plan.direction == "up":
-        risky = [e.path for e in plan.at_risk if e.cloud]
+        risky = list(dict.fromkeys(e.path for e in plan.at_risk + plan.delete if e.cloud))
         if risky:
             backup = backup_cloud(backend, game, risky)
             log(f"Backed up {len(risky)} cloud file(s) to {backup}")

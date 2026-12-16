@@ -22,7 +22,7 @@ from tkinter import messagebox
 
 from .. import APP_TITLE
 from ..core import mine
-from ..core.diff import EXCLUDED, SAME
+from ..core.diff import EXCLUDED, SAME, emptied, emptied_warning
 from ..core.playtime import fmt_ago, fmt_play_long, fmt_play_short
 from ..info import format as info_format
 from . import fs_sound, gamepad
@@ -143,9 +143,10 @@ class FullscreenMixin:
         newest_local = max((e.local.mtime for e in pending if e.local), default=0)
         newest_cloud = max((e.cloud.mtime for e in pending if e.cloud), default=0)
         when = "before starting the game" if moment == "before" else "after you played"
-        lines = [f"This PC and the cloud both have different saves ({when}). "
-                 "The other side's files are zipped to a backup first."]
-        if newest_local != newest_cloud:
+        warning = emptied_warning(diff)
+        lines = [(warning or f"This PC and the cloud both have different saves ({when}).") +
+                 " The other side's files are zipped to a backup first."]
+        if newest_local != newest_cloud and not warning:
             lines.append("This PC has the newest file." if newest_local > newest_cloud
                          else "The cloud has the newest file.")
         lines.append("")
@@ -153,7 +154,8 @@ class FullscreenMixin:
         if len(pending) > 6:
             lines.append(f"…and {len(pending) - 6} more")
         up, down = ("Keep this PC's saves (upload)", "up"), ("Keep cloud saves (download)", "down")
-        choices = [up, down] if newest_local >= newest_cloud else [down, up]
+        keep_up = not emptied(diff, "up") if warning else newest_local >= newest_cloud
+        choices = [up, down] if keep_up else [down, up]
         if moment == "before":
             choices += [("Play without syncing", "skip"), ("Cancel launch", "cancel")]
         else:

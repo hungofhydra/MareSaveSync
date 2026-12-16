@@ -9,7 +9,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from ..art import images
 from ..core import folders
-from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME
+from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE
 from ..core.excludes import matching_patterns
 from ..core.playtime import fmt_ago, fmt_play_long
 from ..core.util import escape_pattern, fmt_time, human_size
@@ -25,7 +25,8 @@ except Exception:
     ImageTk = theme_art = None
 
 STATUS_LABEL = {SAME: "Same", LOCAL_ONLY: "Only on this PC", CLOUD_ONLY: "Only in cloud",
-                CHANGED: "Different", EXCLUDED: "Excluded"}
+                CHANGED: "Different", EXCLUDED: "Excluded",
+                UNREADABLE: "Can't be read"}
 
 
 class DetailsMixin:
@@ -86,7 +87,8 @@ class DetailsMixin:
         self.tree.pack(side="left", fill="both", expand=True)
         vs.pack(side="right", fill="y")
         for tag, color in ((SAME, "#7a7a7a"), (LOCAL_ONLY, "#1d7a2e"), (CLOUD_ONLY, "#1f4fbf"),
-                           (CHANGED, "#a35400"), (EXCLUDED, "#a8a8a8"), ("conflict", "#c0182b")):
+                           (CHANGED, "#a35400"), (EXCLUDED, "#a8a8a8"),
+                           (UNREADABLE, "#c0182b"), ("conflict", "#c0182b")):
             self.tree.tag_configure(tag, foreground=color)
         self.tree.bind("<Double-1>", self.on_tree_double)
         self.tree.bind("<Button-3>", self.on_tree_menu)
@@ -662,7 +664,7 @@ class DetailsMixin:
         inc = [e for e in self.diff if e.status != EXCLUDED]
         lsum = sum(e.local.size for e in inc if e.local)
         csum = sum(e.cloud.size for e in inc if e.cloud)
-        ndiff = cnt[CHANGED] + cnt[LOCAL_ONLY] + cnt[CLOUD_ONLY]
+        ndiff = cnt[CHANGED] + cnt[LOCAL_ONLY] + cnt[CLOUD_ONLY] + cnt[UNREADABLE]
         state = "In sync ✓" if ndiff == 0 and inc else (f"{ndiff} difference(s)" if inc else "No files yet")
         self.summary_lbl.configure(text=(
             f"This PC {sum(1 for e in inc if e.local)} files, {human_size(lsum)}   ·   "

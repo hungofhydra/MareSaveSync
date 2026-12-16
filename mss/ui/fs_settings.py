@@ -10,15 +10,16 @@ from .. import launcher, updater
 from ..art import sources as art_sources
 from ..info import sources as info_sources
 from ..core import mine
-from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME
+from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE
 from ..core.playtime import fmt_play_long
 from ..core.util import escape_pattern, fmt_time, human_size
 from .fullscreen import FS
 
 STATUS = {CHANGED: ("Different", FS["amber"]), LOCAL_ONLY: ("▲  Only on this PC", FS["blue"]),
           CLOUD_ONLY: ("▼  Only in cloud", FS["blue"]), SAME: ("Same", FS["button"]),
-          EXCLUDED: ("Excluded", FS["button"])}
-ORDER = {CHANGED: 0, LOCAL_ONLY: 1, CLOUD_ONLY: 1, SAME: 2, EXCLUDED: 3}
+          EXCLUDED: ("Excluded", FS["button"]),
+          UNREADABLE: ("Can't be read", FS["red"])}
+ORDER = {UNREADABLE: 0, CHANGED: 0, LOCAL_ONLY: 1, CLOUD_ONLY: 1, SAME: 2, EXCLUDED: 3}
 
 
 def _short(text, n=34):

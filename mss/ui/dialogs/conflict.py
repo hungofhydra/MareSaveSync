@@ -5,7 +5,7 @@ import tkinter as tk
 from typing import TYPE_CHECKING
 from tkinter import ttk
 
-from ...core.diff import EXCLUDED, SAME
+from ...core.diff import EXCLUDED, SAME, emptied, emptied_warning
 from ...core.util import fmt_time, human_size
 from ..theme import T
 from ..widgets import Btn, TitleBar, center_modal, label
@@ -28,7 +28,9 @@ class ConflictDialog(tk.Toplevel):
         f = tk.Frame(self, bg=T["face"], padx=14, pady=10)
         f.pack(fill="both", expand=True)
         when = "before starting the game" if moment == "before" else "after you played"
-        label(f, f"This PC and the cloud both have different saves ({when}).", bold=True).pack(anchor="w")
+        warning = emptied_warning(diff)
+        label(f, warning or f"This PC and the cloud both have different saves ({when}).", bold=True,
+              justify="left", wraplength=760).pack(anchor="w")
         label(f, "Which saves do you want to keep? The other side's files are zipped to a backup first.",
               justify="left").pack(anchor="w", pady=(2, 8))
         tf = tk.Frame(f, bg=T["face"], relief="sunken", bd=2)
@@ -52,14 +54,15 @@ class ConflictDialog(tk.Toplevel):
         newest_cloud = max((e.cloud.mtime for e in pending if e.cloud), default=0)
         hint = ("This PC has the newest file." if newest_local > newest_cloud
                 else "The cloud has the newest file." if newest_cloud > newest_local else "")
-        if hint:
+        if hint and not warning:
             label(f, hint, muted=True).pack(anchor="w", pady=(6, 0))
+        keep_up = not emptied(diff, "up") if warning else newest_local >= newest_cloud
         b = tk.Frame(f, bg=T["face"])
         b.pack(fill="x", pady=(12, 0))
         Btn(b, "Keep this PC's saves (upload)", lambda: self._pick("up"),
-            kind="default" if newest_local >= newest_cloud else "").pack(side="left")
+            kind="default" if keep_up else "").pack(side="left")
         Btn(b, "Keep cloud saves (download)", lambda: self._pick("down"),
-            kind="default" if newest_cloud > newest_local else "").pack(side="left", padx=6)
+            kind="" if keep_up else "default").pack(side="left", padx=6)
         if moment == "before":
             Btn(b, "Cancel launch", lambda: self._pick("cancel")).pack(side="right")
             Btn(b, "Play without syncing", lambda: self._pick("skip")).pack(side="right", padx=6)
