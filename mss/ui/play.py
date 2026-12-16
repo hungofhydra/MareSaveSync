@@ -9,7 +9,7 @@ from tkinter import filedialog, simpledialog
 
 from .. import APP_TITLE, launcher
 from ..core import commands, emulators
-from ..core.diff import auto_direction
+from ..core.diff import UNREADABLE, auto_direction, emptied
 from ..core.playtime import add_session, aggregate_stats, fmt_play_long, parse_duration, trim_days
 from ..core.sync import make_plan
 
@@ -431,15 +431,28 @@ class PlayMixin:
                           "Open the game and press Sync up when you're back online.", "warning")
                 then(False)
 
+        def forget_empty(diff):
+            # Playing on with an empty save folder: what was synced before no longer says which side is newer, so
+            # the game's fresh saves mustn't replace the cloud's without asking.
+            gone = {e.path for e in emptied(diff, "up")}
+            if gone:
+                gs = self.settings.game(g)
+                gs["base"] = {r: md5 for r, md5 in gs.get("base", {}).items() if r not in gone}
+                self.settings.save()
+
         def checked(res):
             cfg, local, cloud = res
             diff = self._diff(g, cfg, local, cloud)
             direction = auto_direction(diff)
             if self.game == g:
                 self._apply_scan(g, res)
+            unread = sum(1 for e in diff if e.status == UNREADABLE)
+            if unread:
+                self.note(f"{g}: {unread} save file(s) couldn't be read, so they weren't synced (see the log)")
             if direction is None:
-                self._set_state(g, "synced")
-                self.log(f"{g}: saves already in sync")
+                self._set_state(g, self._state_from(diff))
+                if not unread:
+                    self.log(f"{g}: saves already in sync")
                 then(True)
                 return
             if direction == "ask":
@@ -451,11 +464,15 @@ class PlayMixin:
                     return
                 if choice in (None, "skip"):
                     self.log(f"{g}: sync skipped")
+                    if moment == "before":
+                        forget_empty(diff)
                     then(True)
                     return
                 direction = choice
             plan = make_plan(diff, direction, self.mirror_var.get())
-            if plan.empty:
+            if plan.empty:                  # e.g. only deletions, with Mirror deletions off
+                if moment == "before":
+                    forget_empty(diff)
                 then(True)
                 return
             self.log(f"{g}: automatic sync {direction} ({len(plan.transfer)} file(s))")

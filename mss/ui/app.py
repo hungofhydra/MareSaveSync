@@ -12,7 +12,7 @@ from tkinter import messagebox, ttk
 
 from .. import APP_TITLE, applog, instance, storage, updater
 from ..core import folders
-from ..core.diff import auto_direction, compute_diff
+from ..core.diff import UNREADABLE, auto_direction, compute_diff
 from ..core.playtime import aggregate_stats
 from ..core.settings import Settings
 from .. import launcher
@@ -540,8 +540,9 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
     @staticmethod
     def _state_from(diff):
         """"synced", "cloud_newer" (only the cloud changed: Sync down / Play gets it), "changes" (only this PC
-        changed: not uploaded yet) or "conflict" (both, or unknown)."""
-        return {None: "synced", "down": "cloud_newer", "up": "changes"}.get(auto_direction(diff), "conflict")
+        changed: not uploaded yet, or files couldn't be read) or "conflict" (both, or unknown)."""
+        quiet = "changes" if any(e.status == UNREADABLE for e in diff) else "synced"
+        return {None: quiet, "down": "cloud_newer", "up": "changes"}.get(auto_direction(diff), "conflict")
 
     def _set_backend_desc(self, text):
         self._backend_desc = text

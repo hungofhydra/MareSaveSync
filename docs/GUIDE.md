@@ -313,6 +313,11 @@ mss/
 
 - Before every Sync down, local files that will be replaced or deleted are zipped to
   `data\backups\<game>\` next to the exe (last 20 kept).
+- Before Sync up deletes files from the cloud, or replaces ones changed on another PC, the cloud's copies are zipped
+  to the same folder (last 20 kept).
+- If a save folder is empty or missing on one side (the game was reinstalled, a drive isn't connected), automatic
+  sync asks which saves to keep instead of deleting the other side's. Save files that can't be read are left alone
+  on both sides and shown as _Can't be read_.
 - On Google Drive, files deleted by Sync up go to the Drive trash, and Drive keeps older versions of
   overwritten files (right-click → Manage versions).
 - Close the game before syncing; files the game has locked are reported in the log.

@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from ..core import folders
-from ..core.diff import EXCLUDED, baseline
+from ..core.diff import baseline, emptied
 from ..core.sync import execute_plan, make_plan
 from ..core.util import human_size
 
@@ -86,10 +86,10 @@ class SyncMixin:
             lines.append(f"• {'Upload' if up else 'Download'} {n(len(plan.transfer))} ({human_size(size)})")
         if plan.delete:
             lines.append(f"• Delete {n(len(plan.delete))} {'from the cloud' if up else 'on this PC'}")
-        src_count = sum(1 for e in self.diff if e.status != EXCLUDED and (e.local if up else e.cloud))
-        if src_count == 0 and plan.delete:
-            lines += ["", f"⚠ The {'save folder on this PC' if up else 'cloud'} is EMPTY. "
-                      f"This will delete every file on the {'cloud' if up else 'PC'} side."]
+        gone = emptied(self.diff, plan.direction) if plan.delete else []
+        if gone:
+            lines += ["", f"⚠ A save folder is EMPTY {'on this PC' if up else 'in the cloud'}. "
+                      f"This will delete all {n(len(gone))} it has {'in the cloud' if up else 'on this PC'}."]
         if plan.at_risk:
             where = "in the cloud (probably from another PC)" if up else "on this PC"
             lines += ["", f"⚠ These were changed {where} since this PC last synced, and will be overwritten:"]
@@ -98,6 +98,8 @@ class SyncMixin:
                 lines.append(f"     …and {len(plan.at_risk) - 8} more")
         if not up and (plan.delete or any(e.local for e in plan.transfer)):
             lines += ["", "Local files that get replaced or deleted are zipped to a backup first."]
+        if up and plan.delete:
+            lines += ["", "Cloud files that get deleted are zipped to a backup on this PC first."]
         if up and plan.delete and self.backend.kind == "gdrive":
             lines += ["", "Deleted cloud files go to the Google Drive trash."]
         lines += ["", "Make sure the game is closed. Continue?"]
@@ -112,7 +114,7 @@ class SyncMixin:
         backup, res = r
         cfg, local, cloud = res
         g = self.settings.game(game)
-        g["base"] = baseline(local, cloud, cfg.get("excludes", []))
+        g["base"] = baseline(local, cloud, cfg.get("excludes", []), g.get("base"))
         g["last_sync"] = {"direction": direction, "time": time.time()}
         self.settings.save()
         self._set_state(game, self._state_from(self._diff(game, cfg, local, cloud)))
@@ -126,5 +128,5 @@ class SyncMixin:
         self.log(f"{game}: sync {direction} finished")
         msg = f"Sync {direction} finished."
         if backup:
-            msg += f"\n\nBackup of replaced local files:\n{backup}"
+            msg += f"\n\nBackup of the replaced or deleted files:\n{backup}"
         self.tell("SaveSync", msg)
