@@ -189,13 +189,36 @@ def cover_tile(path, w: int, h: int, title: str) -> Image.Image:
     return placeholder_cover(w, h, title)
 
 
+def fill_centered(src: Image.Image, w: int, h: int, y_align: float = 0.5) -> Image.Image:
+    """src filling w x h, centred. If its shape is far from w:h, cropping would cut the subject off, so the whole
+    picture is shown over a blurred, enlarged copy of itself, its edges fading into it. y_align places a picture
+    that's wider than w:h vertically: 0 at the top, 0.5 in the middle."""
+    if abs(src.width / src.height - w / h) / (w / h) <= 0.15:
+        return ImageOps.fit(src, (w, h), Image.LANCZOS, centering=(0.5, 0.5))
+    img = ImageOps.fit(src, (w, h), Image.BILINEAR).filter(ImageFilter.GaussianBlur(24))
+    fg = ImageOps.contain(src, (w, h), Image.LANCZOS)
+    x, y = (w - fg.width) // 2, int((h - fg.height) * y_align)
+    ramp = Image.linear_gradient("L")                                # 0 at the top → 255 at the bottom
+    mask = Image.new("L", fg.size, 255)
+    fade_x, fade_y = max(1, fg.width // 5), max(1, fg.height // 5)
+    for gap, angle, size, at in (                                    # only the edges that don't touch w x h's own
+            (y, 0, (fg.width, fade_y), (0, 0)),
+            (h - y - fg.height, 180, (fg.width, fade_y), (0, fg.height - fade_y)),
+            (x, 90, (fade_x, fg.height), (0, 0)),
+            (w - x - fg.width, 270, (fade_x, fg.height), (fg.width - fade_x, 0))):
+        if gap > 0:
+            mask.paste(ramp.rotate(angle).resize(size, Image.BILINEAR), at)
+    img.paste(fg, (x, y), mask)
+    return img
+
+
 def fs_background(hero_path, w: int, h: int) -> Image.Image:
     """Fullscreen mode's backdrop: the game's hero art (or the night sky) filling the screen, darkened on the
     left, at the top and along the bottom so the text and the shelf of covers stay readable."""
     img = None
     if hero_path:
         try:
-            img = ImageOps.fit(Image.open(hero_path).convert("RGB"), (w, h), Image.LANCZOS, centering=(0.5, 0.3))
+            img = fill_centered(Image.open(hero_path).convert("RGB"), w, h, y_align=0)   # above the shelf of covers
         except Exception:
             img = None
     if img is None:
@@ -222,7 +245,7 @@ def hero_image(hero_path, logo_path, w: int, h: int, title: str, bar: int = 62) 
     img = None
     if hero_path:
         try:
-            img = ImageOps.fit(Image.open(hero_path).convert("RGB"), (w, h), Image.LANCZOS, centering=(0.5, 0.35))
+            img = fill_centered(Image.open(hero_path).convert("RGB"), w, h)
         except Exception:
             img = None
     if img is None:

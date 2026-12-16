@@ -45,27 +45,40 @@ def preload(paths, h: int) -> None:
     for p in paths:
         if p:
             _scaled(str(p), h)
-            focal_x(str(p))
+            _detail(str(p))
 
 
 @lru_cache(maxsize=512)
-def focal_x(path: str) -> float:
-    """Where the subject of a wide picture is, 0 (left) – 1 (right): the part with the most detail and colour."""
+def _detail(path: str) -> tuple | None:
+    """How much there is to see in each of 96 columns across a picture."""
     im = _open(path)
     if im is None:
-        return 0.5
+        return None
     w, h = 96, 32
-    small = im.resize((w, h), Image.BILINEAR)
-    edges = small.convert("L").filter(ImageFilter.FIND_EDGES)
-    score = ImageChops.add(edges, small.convert("HSV").getchannel("S").point(lambda v: v // 4))
-    score.paste(0, (0, 0, w, 1))                    # the filter's border isn't part of the picture
-    score.paste(0, (0, h - 1, w, h))
-    cols = list(score.resize((w, 1), Image.BOX).tobytes())
+    edges = im.resize((w, h), Image.BOX).convert("L").filter(ImageFilter.FIND_EDGES)
+    edges.paste(0, (0, 0, w, 1))                    # the filter's border isn't part of the picture
+    edges.paste(0, (0, h - 1, w, h))
+    cols = list(edges.resize((w, 1), Image.BOX).tobytes())
     cols[0] = cols[-1] = 0
-    half = 14                                       # the best window about a third of the picture wide
-    best = max(range(half, w - half), key=lambda x: (sum(
-        cols[k] * (1 - abs(k - x) / (half + 1)) for k in range(x - half, x + half)) * (1 - abs(x - w / 2) / (2 * w))))
-    return best / w
+    return tuple(cols)
+
+
+def focal_x(path: str, span: float = 1 / 3) -> float:
+    """Where to centre a crop of a wide picture, 0 (left) – 1 (right), when `span` (0–1) of its width will show: the
+    part that wide with the most detail around its middle. Judging a narrower part than what's shown would centre on
+    one busy spot and cut off the rest of the subject."""
+    cols = _detail(path)
+    if cols is None or span >= 1:
+        return 0.5
+    w = len(cols)
+    n = max(w // 3, round(span * w))
+    half = n / 2
+
+    def score(x):                                   # of the part starting at column x; near ties go to the middle
+        seen = sum(cols[k] * (1 - (abs(k + 0.5 - x - half) / half) ** 1.25) for k in range(x, x + n))
+        return seen * (1 - 0.2 * abs(x + half - w / 2) / (w / 2))
+    middle = (w - n) / 2
+    return (max(range(w - n + 1), key=lambda x: (score(x), -abs(x - middle))) + half) / w
 
 
 @lru_cache(maxsize=512)
@@ -180,7 +193,7 @@ def _crop(hero, w: int, h: int, target: float = 0.5) -> Image.Image | None:
         return None
     if im.width < w:
         return ImageOps.fit(im, (w, h), Image.BICUBIC, centering=(0.5, 0.35))
-    x = round(focal_x(str(hero)) * im.width - target * w)
+    x = round(focal_x(str(hero), w / im.width) * im.width - target * w)
     x = max(0, min(im.width - w, x))
     return im.crop((x, 0, x + w, h))
 

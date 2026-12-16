@@ -3,6 +3,7 @@
 Run with: python -m unittest discover tests
 """
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,8 +11,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from PIL import Image, ImageDraw                                                        # noqa: E402
+
 from mss.providers import sgdb                                                              # noqa: E402
-from mss.ui import artwork                                                                  # noqa: E402
+from mss.ui import artwork, fs_art                                                          # noqa: E402
 from mss.ui.fs_themes import DEFAULT, NAMES, THEMES, FsThemesMixin, _Ahead                  # noqa: E402
 
 
@@ -46,6 +49,30 @@ class Layouts(unittest.TestCase):
                             self.assertIn(g, shown)
                             self.assertEqual(len(shown), len(set(shown)), "a game is shown twice")
                             self.assertIsNotNone(theme.game(g, games).info)
+
+
+class Centring(unittest.TestCase):
+    def focal(self, spots, span):
+        """focal_x of a plain wide picture with striped blocks at `spots` [(left, right, stripe distance)]."""
+        im = Image.new("RGB", (960, 310), (40, 40, 60))
+        d = ImageDraw.Draw(im)
+        for a, b, step in spots:
+            for x in range(a, b, step):
+                d.rectangle((x, 60, x + step // 2, 250), fill=(240, 240, 240))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "hero.png")
+            im.save(path)
+            return fs_art.focal_x(path, span)
+
+    def test_plain_or_centred_art_stays_centred(self):
+        self.assertAlmostEqual(self.focal([], 0.57), 0.5, delta=0.02)
+        self.assertAlmostEqual(self.focal([(380, 580, 40)], 0.57), 0.5, delta=0.03)
+
+    def test_follows_a_subject_at_the_side(self):
+        self.assertGreater(self.focal([(640, 900, 40)], 0.57), 0.6)
+
+    def test_a_wide_crop_keeps_both_subjects(self):
+        self.assertAlmostEqual(self.focal([(240, 400, 40), (560, 720, 40)], 0.57), 0.5, delta=0.06)
 
 
 class Choosing(unittest.TestCase):
