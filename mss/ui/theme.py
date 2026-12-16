@@ -18,4 +18,5 @@ SMALL = (UI[0], UI[1] - 1)
 MONO = ("Lucida Console", 9) if WIN else ("Courier", 10)
 GRID_BG = "#14124e"
 TILE_W, TILE_H = 150, 225
-HERO_H, HERO_BAR = 236, 62
+HERO_MIN, HERO_MAX, HERO_BAR = 190, 420, 62      # the selected game's art, and the bar at its bottom
+LIBRARY_MIN = 322                                # height for one whole row of covers

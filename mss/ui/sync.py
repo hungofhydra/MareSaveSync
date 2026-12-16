@@ -71,17 +71,18 @@ class SyncMixin:
             if direction == "up" and missing:
                 self.tell("Sync up", "This save folder or file does not exist:\n" + "\n".join(missing), "error")
                 return
-            plan = make_plan(self.diff, direction, self.mirror_var.get())
+            diff = self._diff(game, *res)           # not self.diff: another game may have been selected meanwhile
+            plan = make_plan(diff, direction, self.mirror_var.get())
             if plan.empty:
                 self.tell("SaveSync", "Already in sync — nothing to do.")
                 return
-            if not self.confirm(f"Sync {direction}", self._plan_text(game, plan), warn=bool(plan.at_risk)):
+            if not self.confirm(f"Sync {direction}", self._plan_text(game, plan, diff), warn=bool(plan.at_risk)):
                 return
             self.run_bg(f"Syncing {direction}", lambda: self._do_sync(game, roots, plan),
                         lambda r: self._after_sync(game, direction, r))
         self.run_bg(f"Comparing {game}", lambda: self._scan(game), after_scan)
 
-    def _plan_text(self, game, plan):
+    def _plan_text(self, game, plan, diff):
         up = plan.direction == "up"
         n = lambda k: f"{k} file" + ("" if k == 1 else "s")  # noqa: E731
         size = sum((e.local if up else e.cloud).size for e in plan.transfer)
@@ -90,7 +91,7 @@ class SyncMixin:
             lines.append(f"• {'Upload' if up else 'Download'} {n(len(plan.transfer))} ({human_size(size)})")
         if plan.delete:
             lines.append(f"• Delete {n(len(plan.delete))} {'from the cloud' if up else 'on this PC'}")
-        gone = emptied(self.diff, plan.direction) if plan.delete else []
+        gone = emptied(diff, plan.direction) if plan.delete else []
         if gone:
             lines += ["", f"⚠ A save folder is EMPTY {'on this PC' if up else 'in the cloud'}. "
                       f"This will delete all {n(len(gone))} it has {'in the cloud' if up else 'on this PC'}."]

@@ -297,7 +297,7 @@ class FsSettingsMixin:
 
     # ------------------------------------------------------------ save files
     def fs_open_files(self, g):
-        if not self._fs_select(g):
+        if self.busy or not self._fs_select(g):
             self._fs_toast("Please wait for the current task to finish.")
             return
         self._fs_view, self._fs_row, self._fs_top = "files", 0, 0

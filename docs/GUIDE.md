@@ -40,9 +40,20 @@ other key alone, Sync down leaves this PC's other key alone.
 The keys are kept in `shared-settings.json` inside the `MareSaveSync` folder (the Drive account or synced folder),
 as plain text: anyone who can open that can read them. Delete the file to remove them from the cloud.
 
+## The window
+
+Click a cover to select a game: its art, playtime and **Play** show on top. The line under the art says how its saves
+are doing (_Synced_, _Cloud is newer_, _Not uploaded_, _Conflict_) with a button for the next step.
+
+- **Saves and notes** (or a double-click on the cover) shows the game's page in place of the covers: **Saves**,
+  **My notes**, **About** and **Game** (its program and options). **◀ Library** goes back.
+- **Options ▾**, or a right-click on a cover or the art, has the rest: artwork, desktop shortcut, removing the game…
+- **Show**, **Sort** and **Find** are next to Add game. Enter in Find selects the first game found.
+- The art grows with the window; at least one row of covers always fits below it.
+
 ## Playing
 
-- Set the game's .exe once per PC (you're asked on first Play, or Game tab → Browse).
+- Set the game's .exe once per PC (you're asked on first Play, or Saves and notes → Game tab → Browse).
   Launch options go in the Game tab.
 - The app treats the game as running while its process — or any program inside the game's folder — is
   running, so launchers that start the real game and exit are handled. If it ever keeps saying
@@ -77,7 +88,7 @@ as plain text: anyone who can open that can read them. Delete the file to remove
 
 ## Your own notes: status, tags, notes
 
-A game's **My notes** tab (next to About) has a **status** (Backlog, Playing, On hold, Completed, Dropped), your own
+A game's **My notes** tab (**Saves and notes**) has a **status** (Backlog, Playing, On hold, Completed, Dropped), your own
 **tags** (separated by commas) and free **notes**. They are only for you, unrelated to the game info that comes from
 the internet, and saved with the game in the cloud (in its `savesync.json`), so every PC has them; a change made on
 another PC shows up with the next save check. Changes save as you type.
@@ -299,7 +310,7 @@ mss/
 
 ## Using it
 
-- **Sort** the library by name, last played, most played or recently added (the box next to Refresh). The order
+- **Sort** the library by name, last played, most played or recently added (the **Sort** box). The order
   is remembered, and updates when a game closes. Games you've never played go last when sorting by playtime.
   For games added by older versions, "added" is when their cloud folder was created.
 - **Add game** → name it → choose the .exe on this PC. The save folder is then found automatically and you're asked
@@ -321,15 +332,15 @@ mss/
   extra folder is named once and every PC sees it; choose where it is on each PC. Until it's chosen on a
   PC, its files are left alone there. In the cloud each extra folder is stored under `@2/`, `@3/`, …;
   **Remove** stops syncing it and deletes its cloud copy (files on the PCs are kept).
-- **Diff** tab shows every file: _Same_, _Different_, _Only on this PC_, _Only in cloud_, _Excluded_,
+- The **Saves** tab shows when this PC's and the cloud's saves were last changed, and every file: _Same_, _Different_, _Only on this PC_, _Only in cloud_, _Excluded_,
   with sizes and dates on both sides. The **Note** column says which side changed since this PC last
   synced; _⚠ Changed on both sides_ means a conflict. Double-click a file to compare its contents
   (text/JSON line diff, or a hex diff for binary saves).
-- **Exclusions** tab: add a file, a folder or a pattern. Or right-click any file in the diff →
+- **Exclusions…** (Saves tab): add a file, a folder or a pattern. Or right-click any file in the diff →
   _Exclude this file / folder / all \*.ext files_. Rules are stored with the game in the cloud, so every
   PC uses the same list. Excluded files are never uploaded, downloaded or deleted. Good first rules:
   `*.log`, `Player.log`, crash dumps, shader caches.
-- **Library badges** show where each game stands: _✓ Synced_, _☁ Cloud is newer_ (another PC uploaded newer saves:
+- **Library badges** mark games whose saves need something: _☁ Cloud is newer_ (another PC uploaded newer saves:
   Play or Sync down gets them), _▲ Not uploaded_ (this PC has saves the cloud doesn't; usually uploaded by itself, see Playing) and _⚠ Conflict_ (both changed).
   Every game is checked in the background after connecting, on Refresh, and every 30 minutes; a note says when
   games have newer saves in the cloud. Save files that haven't changed aren't read again.

@@ -7,7 +7,7 @@ Mare Save Sync fixes that. It's a good-looking game library that moves your save
 through your own Google Drive, so the progress you made on one PC is waiting on the next.
 
 <p align="center">
-  <img src="docs/images/library.jpg" alt="The Mare Save Sync library: a grid of game covers, each with its playtime and a status like Playing or Completed" width="900">
+  <img src="docs/images/library.jpg" alt="The Mare Save Sync window: the selected game's art with a Play button, the state of its saves, and a row of game covers" width="900">
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@ Covers, banners, logos and game descriptions are filled in for you. Sort by name
 and mark each game *Playing*, *Backlog*, *Completed* and so on, with your own tags and notes.
 
 <p align="center">
-  <img src="docs/images/game.jpg" alt="A game page for Hollow Knight: a big banner with Play, Sync down and Sync up buttons, playtime, and the game's description" width="900">
+  <img src="docs/images/game.jpg" alt="Hollow Knight's page: its art and Play button, and below it the game's saves on this PC and in the cloud, side by side" width="900">
 </p>
 
 ### ⏱ See how much you really play

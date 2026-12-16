@@ -51,29 +51,35 @@ class LibraryMixin:
         if self.settings.data.get("library_sort", "name") in ("last_played", "playtime"):
             self._debounce("resort", 150, lambda: self._apply_filter(keep_open=True))
 
-    def _build_library(self, parent):
-        f = tk.Frame(parent, bg=T["face"])
-        tb = tk.Frame(f, bg=T["face"])
-        tb.pack(fill="x", pady=(2, 6))
+    def _build_library_bar(self, tb):
+        """In the menu's row: Add game, Refresh, and what the library shows (its filter, order and search)."""
         self.new_btn = Btn(tb, "Add game…", self.new_game, kind="default")
-        self.new_btn.pack(side="left")
+        self.new_btn.pack(side="left", padx=(10, 0))
         self.reload_btn = Btn(tb, "Refresh", self.reload_games)
         self.reload_btn.pack(side="left", padx=6)
-        label(tb, "Sort:").pack(side="left", padx=(12, 4))
+        self.search_var = tk.StringVar()
+        self.search_var.trace_add("write", lambda *a: self._apply_filter())
+        e = tk.Entry(tb, textvariable=self.search_var, width=26, **self._field(tb))
+        e.pack(side="right", ipady=2, padx=(0, 2))
+        e.bind("<Return>", lambda ev: self._apply_filter(open_first=True))
+        label(tb, "Find:").pack(side="right", padx=(12, 4))
         how = self.settings.data.get("library_sort", "name")
         self.sort_var = tk.StringVar(value=SORTS.get(how, SORTS["name"]))
         sort = ttk.Combobox(tb, textvariable=self.sort_var, values=list(SORTS.values()), state="readonly", width=14,
                             font=UI)
-        sort.pack(side="left")
+        sort.pack(side="right")
         sort.bind("<<ComboboxSelected>>", lambda e: (
             self._set_sort(next(k for k, v in SORTS.items() if v == self.sort_var.get())), sort.selection_clear()))
-        label(tb, "Show:").pack(side="left", padx=(12, 4))
+        label(tb, "Sort:").pack(side="right", padx=(12, 4))
         self.show_var = tk.StringVar(value="All games")
         self.show_box = ttk.Combobox(tb, textvariable=self.show_var, values=["All games"], state="readonly",
                                      width=20, font=UI)
-        self.show_box.pack(side="left")
+        self.show_box.pack(side="right")
         self.show_box.bind("<<ComboboxSelected>>", lambda e: self._set_show())
-        label(tb, "Double-click a cover to open it  ·  right-click for Play and more", muted=True).pack(side="right")
+        label(tb, "Show:").pack(side="right", padx=(12, 4))
+
+    def _build_library(self, parent):
+        f = tk.Frame(parent, bg=T["face"])
         gf = tk.Frame(f, relief="sunken", bd=2, bg=GRID_BG)
         gf.pack(fill="both", expand=True)
         self.grid_c = tk.Canvas(gf, bg=GRID_BG, highlightthickness=0, bd=0, width=200, height=200)
@@ -126,9 +132,7 @@ class LibraryMixin:
         elif secs:
             self._chip(x + 4, y + 4, fmt_play_short(secs), T["navy"], tags=tid)
         state = self.settings.data["games"].get(g, {}).get("state")
-        if state == "synced":
-            self._chip(x + TILE_W - 4, y + 4, "✓ Synced", "#1d7a2e", anchor="ne", tags=tid)
-        elif state == "conflict":
+        if state == "conflict":             # only saves that need something; "Synced" shows with the selected game
             self._chip(x + TILE_W - 4, y + 4, "⚠ Conflict", "#b3261e", anchor="ne", tags=tid)
         elif state == "cloud_newer":
             self._chip(x + TILE_W - 4, y + 4, "☁ Cloud is newer", "#1f4fbf", anchor="ne", tags=tid)
@@ -141,7 +145,7 @@ class LibraryMixin:
         ready = gs.get("local_path") or gs.get("exe") or gs.get("rom")
         t = c.create_text(x + TILE_W / 2, y + TILE_H + 12, text=g, width=TILE_W + 14, justify="center",
                           fill="#ffffff" if ready else "#9d9dd0", font=UI, anchor="n", tags=tid)
-        if g == self.selected:
+        if g == self.game:
             x1, y1, x2, y2 = c.bbox(t)
             r = c.create_rectangle(x1 - 3, y1 - 1, x2 + 3, y2 + 1, fill="#c9bdf0", outline="#ffffff",
                                    dash=(1, 1), tags=tid)
@@ -160,14 +164,14 @@ class LibraryMixin:
         c.tag_bind("add", "<Button-1>", lambda e: self.new_game() if not self.busy else None)
 
     def _select_tile(self, g):
-        self.selected = g
-        self._layout_grid()
+        self.grid_c.focus_set()                     # out of the search box
+        self.select_game(g)
 
     def _tile_menu(self, ev, g):
         self._select_tile(g)
         m = menu(self)
         m.add_command(label="▶  Play", command=lambda: self.play(g))
-        m.add_command(label="Open details", command=lambda: self.show_details(g))
+        m.add_command(label="Saves and notes", command=lambda: self.show_details(g))
         m.add_separator()
         m.add_command(label="Set game executable…", command=lambda: self.pick_exe(g))
         m.add_command(label="Game info & artwork…", command=lambda: MetadataDialog(self, g))
@@ -199,13 +203,16 @@ class LibraryMixin:
             self.search_var.set("")
         self._refresh_show_box()
         self._apply_filter()
-        if self.game and self.game not in self.all_games:
+        if self.game not in self.all_games:         # removed, or nothing selected yet: the game played last
             self.show_library()
+            recent = self.recent_games(1)
+            self.select_game(recent[0] if recent else None)
         self._update_controls()
         self.refresh_tray_menu()
 
     def _apply_filter(self, open_first=False, keep_open=False):
-        """Filter the library by the search box and sort it. keep_open: only re-sort; the open game stays open."""
+        """Filter the library by the search box and sort it. keep_open: only re-sort; the open game stays open.
+        open_first: select the first game found."""
         q = self.search_var.get().strip().lower()
         games = [g for g in self.all_games if q in g.lower() or mine.has_tag(self.mine(g), q)] if q \
             else list(self.all_games)
@@ -214,11 +221,11 @@ class LibraryMixin:
         self.games = sorted(games, key=self.sort_key(self.settings.data.get("library_sort", "name")))
         n, t = len(self.games), len(self.all_games)
         self.count_lbl.configure(text=f"{t} game{'s' if t != 1 else ''}" if n == t else f"{n} of {t} games")
-        if self.game is not None and q and not keep_open:
+        if self.details_open and q and not keep_open:
             self.show_library()
         self._layout_grid()
         if open_first and self.games:
-            self.show_details(self.games[0])
+            self.select_game(self.games[0])
 
     def reload_games(self):
         if self.backend is None:

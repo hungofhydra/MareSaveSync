@@ -124,8 +124,7 @@ class ArtworkMixin:
         if self.game == g:
             self._render_header()
             self._draw_hero()
-        if self.lib_view.winfo_ismapped():
-            self._debounce("grid", 150, self._layout_grid)
+        self._debounce("grid", 150, self._layout_grid)
 
     def _store_meta(self, g, art=None, info=None):
         """Background part of saving a chosen artwork / game info to the cloud (either may be None)."""
