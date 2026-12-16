@@ -206,10 +206,26 @@ def blurred(path, w: int, h: int, light: float = 0.6) -> Image.Image | None:
     return ImageEnhance.Brightness(ImageEnhance.Color(small.resize((w, h), Image.BICUBIC)).enhance(1.25)).enhance(light)
 
 
-def whole_art(hero, cover, w: int, h: int) -> Image.Image:
-    """The whole banner, uncropped, stretched to fill the screen."""
+def banner(hero, w: int, h: int, fit: str = "whole", target: float = 0.5) -> Image.Image | None:
+    """The banner as a w × h backdrop, shown the way chosen in Settings (fs_themes.ART_FITS): "fill" crops it with its
+    subject at `target`, "stretch" stretches it, "balanced" does half of each, "whole" puts all of it at the top and
+    fades its colours down, "center" puts it in the middle."""
+    if fit == "fill":
+        return _crop(hero, w, h, target)
     im = _open(hero) if hero else None
-    return theme_art.fill_stretched(im, w, h) if im else full_art(None, cover, w, h)
+    if im is None:
+        return None
+    if fit == "balanced":
+        part = math.sqrt(w / h / (im.width / im.height))            # of its width to keep; stretching does the rest
+        if part < 1:
+            n = max(1, round(im.width * part))
+            x = round(focal_x(str(hero), part) * im.width - target * n)
+            x = max(0, min(im.width - n, x))
+            im = im.crop((x, 0, x + n, im.height))
+        return theme_art.fill_stretched(im, w, h)
+    if fit == "stretch":
+        return theme_art.fill_stretched(im, w, h)
+    return theme_art.fill_centered(im, w, h, y_align=0.5 if fit == "center" else 0)
 
 
 def full_art(hero, cover, w: int, h: int, target: float = 0.5) -> Image.Image:
@@ -443,8 +459,8 @@ def box_foot(s):
 
 
 # ------------------------------------------------------------------- backdrops
-def backdrop(theme: str, view: str, hero, cover, W: int, H: int) -> Image.Image:
-    """What's behind everything on a theme's home screen (view "home") or a game's page ("game")."""
+def backdrop(theme: str, view: str, hero, cover, W: int, H: int, fit: str = "whole") -> Image.Image:
+    """What's behind everything on a theme's home screen (view "home") or a game's page ("game"); fit: see banner()."""
     s = min(W / 1600, H / 900)
     p = lambda v: round(v * s)  # noqa: E731
     game = view == "game"
@@ -463,8 +479,10 @@ def backdrop(theme: str, view: str, hero, cover, W: int, H: int) -> Image.Image:
         ImageDraw.Draw(orbit).ellipse((W // 2 - p(640), p(140), W // 2 + p(640), p(800)), outline=80,
                                       width=max(1, p(2)))
         return Image.composite(Image.new("RGB", (W, H), (255, 255, 255)), im, orbit)
-    # an opened moon spreads from the moon (see moon()), so it has the same crop; the others show the whole banner
-    im = full_art(hero, cover, W, H) if theme == "moonrise" else whole_art(hero, cover, W, H)
+    target = {"reel": 0.62, "shelf": 0.72, "slash": 0.66, "hand": 0.69 if game else 0.5}.get(theme, 0.5)
+    if theme == "moonrise":                     # an opened moon spreads from the moon (see moon()): the same crop
+        fit = "fill"
+    im = banner(hero, W, H, fit, target) or full_art(None, cover, W, H)
     if theme == "marquee":
         return shade(im, "bottom", p(460 if game else 340), 0.85 if game else 0.75)
     if theme == "reel":

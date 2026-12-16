@@ -34,9 +34,9 @@ from .theme import WIN
 
 try:
     from PIL import ImageTk
-    from . import theme_art
+    from . import fs_art, theme_art
 except Exception:            # Pillow missing: plain background, the library's small covers
-    ImageTk = theme_art = None
+    ImageTk = fs_art = theme_art = None
 
 try:
     import psutil
@@ -497,7 +497,8 @@ class FullscreenMixin:
         if theme_art is None:
             return None
         hero = self._art_file(self.art_info(g).get("hero")) if g else None
-        key = (str(hero), W, H)
+        fit = self.fs_art_fit()
+        key = (str(hero), W, H, fit)
         if key in self._fs_bgs:
             self._fs_last_bg = self._fs_bgs[key]
             return self._fs_last_bg
@@ -507,8 +508,8 @@ class FullscreenMixin:
             if key != self._fs_bg_want or key in self._fs_bg_making:
                 return
             self._fs_bg_making.add(key)
-            threading.Thread(target=lambda: self.q.put(("fsbg", key, theme_art.fs_background(hero, W, H))),
-                             daemon=True).start()
+            threading.Thread(target=lambda: self.q.put(("fsbg", key, theme_art.fs_background(
+                fs_art.banner(hero, W, H, fit), W, H))), daemon=True).start()
         self._debounce("fsbg", 0 if self._fs_last_bg is None else 180, make)
         return self._fs_last_bg
 

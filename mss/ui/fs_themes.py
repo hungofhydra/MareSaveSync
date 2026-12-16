@@ -25,6 +25,10 @@ except Exception:                   # Pillow missing: only Classic works
     Image = ImageTk = fs_art = None
 
 DEFAULT = "gallery"
+ART_FITS = {"whole": "Whole picture", "center": "Whole, centred", "fill": "Fill the screen",      # setting "fs_art_fit"
+            "balanced": "Balanced", "stretch": "Stretch"}
+FIT_ABOUT = {"whole": "All of it, blurred below", "center": "All of it, blurred around", "fill": "The sides are cut off",
+             "balanced": "Cut a little, pulled a little", "stretch": "All of it, pulled taller"}
 CACHE_PIXELS = 45_000_000           # pictures kept ready, about 180 MB
 BACKDROPS = 5
 GLIDE, FADE, SPREAD = 0.20, 0.26, 0.45      # seconds
@@ -372,6 +376,16 @@ class FsThemesMixin:
                     self.art_q.put((g, False))
         self._fs_refresh()
 
+    def fs_art_fit(self) -> str:
+        """How a game's banner fills the screen: a key of ART_FITS."""
+        fit = self.settings.data.get("fs_art_fit")
+        return fit if fit in ART_FITS else "whole"
+
+    def set_fs_art_fit(self, fit):
+        self.settings.data["fs_art_fit"] = fit
+        self.settings.save()
+        self._fs_refresh()
+
     def fs_pick_theme(self):
         """Choose a theme by looking through them with your own games."""
         if fs_art is None:
@@ -458,8 +472,8 @@ class FsThemesMixin:
     # ------------------------------------------------------------ backdrop
     def _fs_backdrop(self, theme, g, games):
         """Put up the backdrop of g. It's made in the background; until it's ready the last one stays."""
-        W, H, a = theme.W, theme.H, self._fs_files_of(g)
-        key = ("theme", theme.key, self._fs_view, a["hero"], a["grid"], W, H)
+        W, H, a, fit = theme.W, theme.H, self._fs_files_of(g), self.fs_art_fit()
+        key = ("theme", theme.key, self._fs_view, a["hero"], a["grid"], W, H, fit)
         made = self.__dict__.setdefault("_fs_backdrops", OrderedDict())
         self._fs_bg_want = key
         if self._fs_bg_photo is None or (self._fs_bg_photo.width(), self._fs_bg_photo.height()) != (W, H):
@@ -480,7 +494,7 @@ class FsThemesMixin:
 
                 def work():
                     try:
-                        im = fs_art.backdrop(theme.key, view, a["hero"], a["grid"], W, H)
+                        im = fs_art.backdrop(theme.key, view, a["hero"], a["grid"], W, H, fit)
                     except Exception as ex:
                         self.log_ts(f"Fullscreen backdrop for {g}: {ex}")
                         im = Image.new("RGB", (W, H), fs_art.INK)

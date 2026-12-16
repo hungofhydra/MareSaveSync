@@ -10,6 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 from ... import APP_TITLE, launcher, storage, updater
 from ...paths import app_dir
 from ..fs_themes import ABOUT as THEME_ABOUT
+from ..fs_themes import ART_FITS, FIT_ABOUT
 from ..fs_themes import NAMES as THEME_NAMES
 from ..theme import UI, UIB, T
 from ..widgets import Btn, TitleBar, check, label
@@ -154,6 +155,16 @@ class SettingsDialog(tk.Toplevel):
         self.fs_about = label(row, THEME_ABOUT[app.fs_theme_key()], muted=True, wraplength=230, justify="left")
         self.fs_about.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda e: self._save_fs_theme())
+        row = tk.Frame(fs, bg=T["face"])
+        row.pack(anchor="w", pady=(2, 2))
+        label(row, "Game art:").pack(side="left")
+        self.fs_fit = tk.StringVar(value=ART_FITS[app.fs_art_fit()])
+        cb = ttk.Combobox(row, textvariable=self.fs_fit, values=list(ART_FITS.values()), state="readonly",
+                          width=14, font=UI)
+        cb.pack(side="left", padx=6)
+        self.fit_about = label(row, FIT_ABOUT[app.fs_art_fit()], muted=True, wraplength=230, justify="left")
+        self.fit_about.pack(side="left")
+        cb.bind("<<ComboboxSelected>>", lambda e: self._save_fs_fit())
         self.fs_motion = tk.BooleanVar(value=s.get("fs_motion", True))
         check(fs, "Animations", self.fs_motion,
               lambda: self._save_flag("fs_motion", self.fs_motion)).pack(anchor="w")
@@ -213,6 +224,11 @@ class SettingsDialog(tk.Toplevel):
         key = next(k for k, name in THEME_NAMES.items() if name == self.fs_theme.get())
         self.fs_about.configure(text=THEME_ABOUT[key])
         self.app.set_fs_theme(key)
+
+    def _save_fs_fit(self):
+        fit = next(k for k, name in ART_FITS.items() if name == self.fs_fit.get())
+        self.fit_about.configure(text=FIT_ABOUT[fit])
+        self.app.set_fs_art_fit(fit)
 
     def _save_start_fs(self):
         self.app.settings.data["start_fullscreen"] = self.start_fs.get()

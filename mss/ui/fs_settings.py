@@ -14,6 +14,7 @@ from ..core import mine
 from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE
 from ..core.playtime import fmt_play_long
 from ..core.util import escape_pattern, fmt_time, human_size
+from .fs_themes import ART_FITS
 from .fs_themes import NAMES as THEME_NAMES
 from .fullscreen import FS
 
@@ -46,6 +47,7 @@ class FsSettingsMixin:
         d = self.settings.data
         on = lambda v: "On" if v else "Off"  # noqa: E731
         rows = [("Theme", THEME_NAMES[self.fs_theme_key()], self.fs_pick_theme),
+                ("Game art", ART_FITS[self.fs_art_fit()], self._fs_next_art_fit),
                 ("Animations", on(d.get("fs_motion", True)), self._fs_toggle("fs_motion", True)),
                 ("Sounds in Fullscreen mode", on(d.get("fs_sounds", True)), self._fs_toggle("fs_sounds", True)),
                 ("Controller vibration on errors and save conflicts", on(d.get("fs_rumble", True)),
@@ -79,6 +81,10 @@ class FsSettingsMixin:
             self.settings.data[key] = not self.settings.data.get(key, default)
             self.settings.save()
         return flip
+
+    def _fs_next_art_fit(self):
+        fits = list(ART_FITS)
+        self.set_fs_art_fit(fits[(fits.index(self.fs_art_fit()) + 1) % len(fits)])
 
     def _fs_toggle_rumble(self):
         self._fs_toggle("fs_rumble", True)()

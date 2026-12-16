@@ -161,6 +161,11 @@ other Windows handhelds (their built-in controls count as an Xbox controller).
   | **Hand** | A hand of cards; opening a game plays it |
   | **Classic** | The original look, with each game's details |
 
+  **Game art** in Settings chooses how a game's banner is shown behind it all: **Whole picture** (all of it, its colours
+  fading out below), **Whole, centred** (the same in the middle of the screen), **Fill the screen** (the sides are cut
+  off), **Balanced** (cut a little and pulled a little taller) or **Stretch** (all of it, pulled taller). Moonrise and
+  Panels always cut their moons and slices out of it.
+
   The themes show little text: a game's status appears on the home screen only when its saves need attention, and
   its description is under its page → ⋯ More → **About this game**. Marquee and Reel use a wide cover for each game,
   looked up on SteamGridDB the first time you choose one of them (without one it's made from the banner and logo).
@@ -175,7 +180,7 @@ other Windows handhelds (their built-in controls count as an Xbox controller).
 - **Sounds and vibration:** moving, choosing and going back make quiet sounds, and a question has its own. The
   controller vibrates when something fails (two short knocks) or a save conflict needs you (one long one). Both
   can be switched off in ☰ → Settings, or in the desktop Settings → Fullscreen mode.
-- **☰ → Settings:** theme, animations, sounds, vibration, start in fullscreen mode, start with Windows, Discord status, mirror deletions, update
+- **☰ → Settings:** theme, how game art is shown, animations, sounds, vibration, start in fullscreen mode, start with Windows, Discord status, mirror deletions, update
   checks, the SteamGridDB key and this PC's name (typed on the on-screen keyboard). **A** changes the selected one.
 - A game's page → **⋯ More:** **Show save files** lists the comparison with the cloud (differences first; **A** on a
   file shows both sides and can exclude it or its folder, **X** compares again), plus Sync automatically, Launch

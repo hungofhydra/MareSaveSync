@@ -234,15 +234,9 @@ def fill_stretched(src: Image.Image, w: int, h: int) -> Image.Image:
     return src.resize((w, h), Image.LANCZOS)
 
 
-def fs_background(hero_path, w: int, h: int) -> Image.Image:
-    """Fullscreen mode's backdrop: the game's hero art (or the night sky) filling the screen, darkened on the
-    left, at the top and along the bottom so the text and the shelf of covers stay readable."""
-    img = None
-    if hero_path:
-        try:
-            img = fill_stretched(Image.open(hero_path).convert("RGB"), w, h)
-        except Exception:
-            img = None
+def fs_background(img: Image.Image | None, w: int, h: int) -> Image.Image:
+    """Fullscreen mode's backdrop: the game's art already w x h (or the night sky), darkened on the left, at the
+    top and along the bottom so the text and the shelf of covers stay readable."""
     if img is None:
         img = night_sky(w, h)
     grad = Image.linear_gradient("L")                                # 256x256, 0 at the top → 255 at the bottom

@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw                                                
 
 from mss.providers import sgdb                                                              # noqa: E402
 from mss.ui import artwork, fs_art                                                          # noqa: E402
-from mss.ui.fs_themes import DEFAULT, NAMES, THEMES, FsThemesMixin, _Ahead                  # noqa: E402
+from mss.ui.fs_themes import ART_FITS, DEFAULT, NAMES, THEMES, FsThemesMixin, _Ahead                  # noqa: E402
 
 
 class FakeApp(FsThemesMixin):
@@ -84,15 +84,50 @@ class WholeBanner(unittest.TestCase):
             path = str(Path(tmp) / "hero.png")
             im.save(path)
             for W, H in ((1280, 720), (1280, 800), (1720, 720)):
-                with self.subTest(size=(W, H)):
-                    out = fs_art.whole_art(path, None, W, H)
-                    self.assertEqual(out.size, (W, H))
-                    left, right = out.getpixel((10, 100)), out.getpixel((W - 10, 100))
-                    self.assertGreater(left[0], left[1] + 100)
-                    self.assertGreater(right[1], right[0] + 100)
+                for fit in ("whole", "center", "stretch"):
+                    with self.subTest(size=(W, H), fit=fit):
+                        out = fs_art.banner(path, W, H, fit)
+                        self.assertEqual(out.size, (W, H))
+                        left, right = out.getpixel((10, H // 2)), out.getpixel((W - 10, H // 2))
+                        self.assertGreater(left[0], left[1] + 100)
+                        self.assertGreater(right[1], right[0] + 100)
+
+    def test_balanced_keeps_more_than_fill(self):
+        im = Image.new("RGB", (930, 300), (0, 0, 0))
+        for x in range(930):
+            im.paste((x * 255 // 929,) * 3, (x, 0, x + 1, 300))        # how bright a column is says where it's from
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "hero.png")
+            im.save(path)
+
+            def shown(fit):
+                out = fs_art.banner(path, 1280, 720, fit)
+                self.assertEqual(out.size, (1280, 720))
+                return out.getpixel((1279, 300))[0] - out.getpixel((0, 300))[0]
+            self.assertLess(shown("fill") + 20, shown("balanced"))
+            self.assertLess(shown("balanced") + 20, shown("stretch"))
 
 
 class Choosing(unittest.TestCase):
+    def test_art_fit_goes_round_and_is_saved(self):
+        from mss.ui.fs_settings import FsSettingsMixin
+        app = FakeApp()
+        self.assertEqual(app.fs_art_fit(), "whole")
+        seen = []
+        for _ in ART_FITS:
+            FsSettingsMixin._fs_next_art_fit(app)
+            seen.append(app.settings.data["fs_art_fit"])
+        self.assertEqual(seen, ["center", "fill", "balanced", "stretch", "whole"])
+        self.assertEqual(app.settings.save.call_count, len(ART_FITS))
+        app.settings.data["fs_art_fit"] = "gone"
+        self.assertEqual(app.fs_art_fit(), "whole")
+
+    def test_every_fit_fills_the_screen_without_art_too(self):
+        for fit in ART_FITS:
+            for theme in THEMES:
+                with self.subTest(fit=fit, theme=theme):
+                    self.assertEqual(fs_art.backdrop(theme, "game", None, None, 640, 360, fit).size, (640, 360))
+
     def test_unknown_theme_is_the_default(self):
         self.assertEqual(FakeApp().fs_theme_key(), DEFAULT)
         self.assertEqual(FakeApp("gone").fs_theme_key(), DEFAULT)
