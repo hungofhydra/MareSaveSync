@@ -1,7 +1,8 @@
 """Fullscreen mode: a controller-friendly launcher for handheld PCs, in the spirit of Steam Big Picture and the
 Xbox full screen experience.
 
-Home fills the screen with the selected game's art and shows the library as a shelf of covers along the bottom.
+Home fills the screen with the selected game's art and lets you pick from the library; how it looks is up to the
+theme (fs_themes.py; "Classic" is drawn here: a shelf of covers along the bottom, and the game's details).
 A opens a game's page (Play, Sync up, Sync down, Check saves), X plays straight away, Y searches, ☰ opens the
 menu (Add game, …) and LB / RB page through the shelf. It works with an Xbox controller (gamepad.py), the
 keyboard (arrows, Enter, Esc, Tab for the menu) and touch or mouse. Text is typed with fs_keyboard.py and games
@@ -27,6 +28,7 @@ from ..core.playtime import fmt_ago, fmt_play_long, fmt_play_short
 from ..info import format as info_format
 from . import fs_sound, gamepad
 from .dialogs.conflict import ConflictDialog
+from .fs_themes import NAMES as THEME_NAMES
 from .library import SORTS
 from .theme import WIN
 
@@ -84,6 +86,9 @@ class FullscreenMixin:
             return
         self.fs_on = False
         self._fs_pad.stop()
+        self._fs_stop_fade()
+        if self._fs_picking is not None:        # left while looking through the themes: nothing was chosen
+            self._fs_picking = None
         self._fs_c.place_forget()
         self.attributes("-fullscreen", False)
         self.focus_set()
@@ -208,7 +213,7 @@ class FullscreenMixin:
         pr = self._fs_prompts[-1] if self._fs_prompts else {}
         return (self._fs_view, self._fs_focus, self._fs_btn, self._fs_menu, self._fs_row, self._fs_top,
                 getattr(self, "_fs_week", None), len(self._fs_prompts), pr.get("focus"), pr.get("row"),
-                pr.get("unit"))
+                pr.get("unit"), self._fs_picking)
 
     # ------------------------------------------------------------ input
     def _fs_input(self, b):
@@ -262,6 +267,9 @@ class FullscreenMixin:
                 return
             self._fs_render()
             return
+        if self._fs_picking is not None:
+            self._fs_picking_input(b)
+            return
         if b in ("start", "back"):
             self._fs_menu = 0
             self._fs_render()
@@ -304,8 +312,13 @@ class FullscreenMixin:
         else:
             i = games.index(g)
             page = max(1, getattr(self, "_fs_page", 1))
+            theme = self._fs_theme()
+            if theme and theme.vertical:
+                b = {"up": "left", "down": "right"}.get(b, b)
             step = {"left": -1, "right": 1, "lb": -page, "rb": page}.get(b)
-            if step:
+            if step and theme and theme.wraps and abs(step) == 1:
+                self._fs_focus = games[(i + step) % len(games)]
+            elif step:
                 self._fs_focus = games[max(0, min(len(games) - 1, i + step))]
             elif b == "a":
                 self._fs_open(g)
@@ -402,6 +415,7 @@ class FullscreenMixin:
                 items.append(("Sign in with Google", lambda: self.connect(interactive=True)))
             else:
                 items.append(("Connect", self.connect))
+        items.append((f"Theme: {THEME_NAMES[self.fs_theme_key()]}", self.fs_pick_theme))
         items.append((f"Sort: {SORTS.get(self.settings.data.get('fs_sort', 'last_played'), 'Last played')}",
                       self._fs_next_sort))
         if self.update_info:
@@ -417,7 +431,7 @@ class FullscreenMixin:
         self.destroy()
 
     def _fs_click_tile(self, g):
-        if self._fs_prompts or self._fs_menu is not None:
+        if self._fs_prompts or self._fs_menu is not None or self._fs_picking is not None:
             return
         if g == self._fs_focus and self._fs_view == "home":
             self._fs_open(g)
@@ -500,6 +514,9 @@ class FullscreenMixin:
 
     def _fs_bg_ready(self, key, img):
         """(Tk thread) a backdrop made by _fs_bg's thread."""
+        if key[0] == "theme":
+            self._fs_backdrop_ready(key, img)
+            return
         self._fs_bg_making.discard(key)
         self._fs_bgs[key] = ImageTk.PhotoImage(img)
         while len(self._fs_bgs) > 4:
@@ -526,11 +543,16 @@ class FullscreenMixin:
         g = self._fs_focus
         if g is None and self._fs_view not in ("stats", "settings"):
             self._fs_view = "home"
-        bg = self._fs_bg(g, W, H)
-        if bg is not None:
-            c.create_image(0, 0, image=bg, anchor="nw")
-        self._fs_topbar(W)
-        if self._fs_view == "stats":
+        theme = self._fs_theme()
+        if theme is None:
+            self._fs_scene_is = None
+            bg = self._fs_bg(g, W, H)
+            if bg is not None:
+                c.create_image(0, 0, image=bg, anchor="nw")
+            self._fs_topbar(W)
+        if theme is not None:
+            self._fs_draw_theme(theme, g, games)
+        elif self._fs_view == "stats":
             self._fs_stats_page(W, H)
         elif self._fs_view == "settings":
             self._fs_settings_page(W, H)
@@ -542,7 +564,12 @@ class FullscreenMixin:
             self._fs_game_page(g, W, H)
         else:
             self._fs_home(g, games, W, H)
-        self._fs_footer(W, H)
+        if theme is not None:
+            self._fs_corner_hints(W, H)
+        else:
+            self._fs_footer(W, H)
+        if self._fs_picking is not None:
+            self._fs_draw_picking(W)
         if self._fs_toast_msg and time.time() < self._fs_toast_until:
             self._fs_draw_toast(W)
         if self._fs_menu is not None:
@@ -625,19 +652,22 @@ class FullscreenMixin:
                           font=self._fs_font(18), anchor="e")
         return c.bbox(t)[0]
 
-    def _fs_chips(self, g):
+    def _fs_chips(self, g, urgent=False):
+        """[(text, color)] of a game's state. urgent: only that it's running, or that its saves need attention."""
         out = []
         if g in self.sessions:
             out.append(("▶  Playing now", FS["green"]))
         status = self.mine(g).get("status")
-        if status:
+        if status and not urgent:
             out.append((mine.STATUSES[status], {"playing": FS["blue"], "on_hold": FS["amber"],
                                                 "completed": FS["green"]}.get(status, FS["button"])))
         gs = self.settings.data["games"].get(g, {})
         chip = {"synced": ("✓  Synced", FS["green"]), "cloud_newer": ("☁  Cloud is newer", FS["blue"]),
                 "changes": ("▲  Not uploaded", FS["amber"]), "conflict": ("⚠  Conflict", FS["red"])}.get(gs.get("state"))
-        if chip:
+        if chip and not (urgent and gs.get("state") == "synced"):
             out.append(chip)
+        if urgent:
+            return out
         if gs.get("emulator"):
             if self.launch_command(g) is None:
                 out.append(("Emulator or ROM not found on this PC", FS["button"]))
@@ -705,6 +735,18 @@ class FullscreenMixin:
             desc = desc[:max(0, chars)].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
         c.create_text(x, y, text=desc, width=width, anchor="nw", fill=FS["sub"], font=f)
 
+    @staticmethod
+    def _fs_count(games):
+        return f"{len(games)} game{'s' if len(games) != 1 else ''}"
+
+    def _fs_filter_text(self, games):
+        """What the library is narrowed down to, "" when it shows every game."""
+        shown = self._show_choices.get(self.fs_show, "").split("  (")[0].upper() if self.fs_show else ""
+        if self._fs_query:
+            return (f"SEARCH  “{self._fs_query}”" + (f"   ·   {shown}" if shown else "")
+                    + f"   ·   {len(games)} of {len(self.all_games)} games")
+        return f"{shown}   ·   {self._fs_count(games)}" if shown else ""
+
     def _fs_home(self, g, games, W, H):
         c, p = self._fs_c, self._fs_px
         tw, th, gap, x0 = p(170), p(255), p(30), p(96)
@@ -718,11 +760,7 @@ class FullscreenMixin:
         if i >= self._fs_start + n:
             self._fs_start = i - n + 1
         start = self._fs_start
-        n_text = f"{len(games)} game{'s' if len(games) != 1 else ''}"
-        shown = self._show_choices.get(self.fs_show, "").split("  (")[0].upper() if self.fs_show else ""
-        title = (f"SEARCH  “{self._fs_query}”" + (f"   ·   {shown}" if shown else "")
-                 + f"   ·   {len(games)} of {len(self.all_games)} games" if self._fs_query
-                 else f"{shown}   ·   {n_text}" if shown else f"LIBRARY   ·   {n_text}")
+        title = self._fs_filter_text(games) or f"LIBRARY   ·   {self._fs_count(games)}"
         c.create_text(x0, top - p(40), text=title, anchor="w", fill=FS["sub"], font=self._fs_font(16, semi=True))
         if start > 0:
             c.create_text(x0 - p(30), top + th // 2, text="◀", fill=FS["sub"], font=self._fs_font(22))
@@ -780,6 +818,12 @@ class FullscreenMixin:
                           fill=FS["focus_ink"] if focused else FS["ink"] if ok else FS["dim"])
             c.tag_bind(tag, "<Button-1>", lambda e, i=i: self._fs_click_button(i))
             x += w + p(18)
+        hint = self._fs_game_hint(g)
+        if hint:
+            c.create_text(p(96), by + p(72) + p(30), text=hint, anchor="w", fill=FS["dim"], font=self._fs_font(17))
+
+    def _fs_game_hint(self, g):
+        """The line under a game's actions: what happens with its saves."""
         gs = self.settings.data["games"].get(g, {})
         hint = ""
         if g in self.sessions:
@@ -793,8 +837,7 @@ class FullscreenMixin:
         elif gs.get("last_sync"):
             ls = gs["last_sync"]
             hint = f"Last synced {'up' if ls.get('direction') == 'up' else 'down'} {fmt_ago(ls.get('time'))}."
-        if hint:
-            c.create_text(p(96), by + p(72) + p(30), text=hint, anchor="w", fill=FS["dim"], font=self._fs_font(17))
+        return hint
 
     def _fs_empty(self, W, H):
         c, p = self._fs_c, self._fs_px
@@ -823,6 +866,16 @@ class FullscreenMixin:
         if self.busy or (status and status != "Ready"):
             c.create_text(p(56), y, text=("⟳  " if self.busy else "") + status, anchor="w", fill=FS["sub"],
                           font=self._fs_font(18))
+        x = W - p(56)
+        for b, text in reversed(self._fs_hints()):
+            t = c.create_text(x, y, text=text, anchor="e", fill=FS["ink"], font=self._fs_font(18))
+            x = c.bbox(t)[0] - p(10)
+            for one in reversed(b.split()):
+                x = self._fs_glyph(x, y, one) - p(6)
+            x -= p(30)
+
+    def _fs_hints(self):
+        """[(buttons, what they do)] for what's on the screen."""
         if self._fs_prompts and self._fs_prompts[-1].get("kind") == "keyboard":
             hints = [("a", "Type"), ("x", "Delete"), ("y", "Space"), ("lb", "Shift"), ("start", "Done"),
                      ("b", "Cancel")]
@@ -830,6 +883,8 @@ class FullscreenMixin:
             hints = [("a", "Select"), ("b", "Cancel")]
         elif self._fs_menu is not None:
             hints = [("a", "Select"), ("b", "Close")]
+        elif self._fs_picking is not None:
+            hints = [("left right", "Look at themes"), ("a", "Use this one"), ("b", "Cancel")]
         elif self._fs_view == "stats":
             hints = [("left right", "Week"), ("b", "Back"), ("start", "Menu")]
         elif self._fs_view == "settings":
@@ -845,13 +900,7 @@ class FullscreenMixin:
             hints = [("a", "Open"), ("x", "Play"), ("y", "Search")] + (
                 [("b", "Clear filter")] if self._fs_query or self.fs_show else [("lb rb", "Page")]) \
                 + [("start", "Menu")]
-        x = W - p(56)
-        for b, text in reversed(hints):
-            t = c.create_text(x, y, text=text, anchor="e", fill=FS["ink"], font=self._fs_font(18))
-            x = c.bbox(t)[0] - p(10)
-            for one in reversed(b.split()):
-                x = self._fs_glyph(x, y, one) - p(6)
-            x -= p(30)
+        return hints
 
     def _fs_draw_toast(self, W):
         c, p = self._fs_c, self._fs_px
@@ -881,15 +930,18 @@ class FullscreenMixin:
         self._fs_menu = min(self._fs_menu, len(items) - 1)
         y = c.bbox(t)[3] + p(32)
         f = self._fs_font(21, semi=True)
+        room = H - p(150 if self.sessions else 20) - y
+        step = min(p(76), room // len(items))       # closer together when there are many
+        h = step - p(10)
         for i, (text, _fn) in enumerate(items):
             focused = i == self._fs_menu
             tag = f"menu{i}"
-            self._fs_rrect(x + p(32), y, W - p(32), y + p(66), p(12), tags=tag, outline="",
+            self._fs_rrect(x + p(32), y, W - p(32), y + h, p(12), tags=tag, outline="",
                            fill=FS["focus"] if focused else FS["panel"])
-            c.create_text(x + p(60), y + p(33), text=text, anchor="w", font=f, tags=tag,
+            c.create_text(x + p(60), y + h // 2, text=text, anchor="w", font=f, tags=tag,
                           fill=FS["focus_ink"] if focused else FS["ink"])
             c.tag_bind(tag, "<Button-1>", lambda e, i=i: self._fs_click_menu(i))
-            y += p(76)
+            y += step
         sessions = ", ".join(self.sessions)
         if sessions:
             c.create_text(x + p(48), H - p(120), text=f"▶  Playing: {sessions}", anchor="w", fill=FS["sub"],
