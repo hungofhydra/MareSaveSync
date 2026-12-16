@@ -409,6 +409,10 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
                     self._tray_event(item[1])
                 elif kind == "game_detected":
                     self._on_game_detected(item[1], item[2])
+                elif kind == "outside_checked":
+                    self._on_outside_checked(*item[1:])
+                elif kind == "catch_up":
+                    self._catch_up(item[1])
                 elif kind == "game_end":
                     self._on_game_end(*item[1:])
                 elif kind == "folders_found":
@@ -578,6 +582,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
             for g in games:
                 self.fetch_meta(g)
             self.check_states()
+            self.check_outside_games()
 
         def failed(ex):
             if self.backend is not None:

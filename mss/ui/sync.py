@@ -17,6 +17,7 @@ class SyncMixin:
     # ------------------------------------------------- is each game in sync? (library badges)
     def check_states(self):
         """Check every game in the background: in sync, newer in the cloud, not uploaded or a conflict.
+        Saves played while the app was closed or offline are uploaded (see can_catch_up).
         Games whose save folder isn't set here yet pick up the place another PC shared (see savefind.py)."""
         if self.backend is not None and self.all_games:
             self.state_q.put(list(self.all_games))
@@ -41,10 +42,13 @@ class SyncMixin:
                 self.q.put(("mine", g, cfg.get("mine")))        # your status, tags and notes ride along
                 if not (self._local_path(g) or folders.MAIN in self._shared_folders(g, cfg)):
                     continue                # no save folder on this PC: nothing to compare
-                state = self._state_from(self._diff(g, cfg, local, cloud))
+                diff = self._diff(g, cfg, local, cloud)
+                state = self._state_from(diff)
                 if state == "cloud_newer" and self.settings.data["games"].get(g, {}).get("state") != state:
                     newer.append(g)
                 self.q.put(("state", g, state, started))
+                if self.can_catch_up(g, diff):
+                    self.q.put(("catch_up", g))
             if newer:
                 self.q.put(("cloud_newer", newer))
 
