@@ -1,4 +1,5 @@
-"""Game page: header, save folder, the file diff and exclusions."""
+"""The selected game: its art and the state of its saves on top, and its page (save folders, the file diff,
+exclusions, its program), which shows in place of the library."""
 from __future__ import annotations
 
 import os
@@ -9,13 +10,13 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from ..art import images
 from ..core import folders
-from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE
+from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE, auto_direction
 from ..core.excludes import matching_patterns
 from ..core.playtime import fmt_ago, fmt_play_long
 from ..core.util import escape_pattern, fmt_time, human_size
 from .dialogs.metadata import MetadataDialog
 from .dialogs.diff_window import DiffWindow
-from .theme import HERO_BAR, HERO_H, MONO, UI, UIB, C, T
+from .theme import HERO_BAR, HERO_MAX, HERO_MIN, LIBRARY_MIN, MONO, UI, UIB, C, T
 from .widgets import Btn, check, label, menu, open_in_explorer
 
 try:
@@ -32,28 +33,85 @@ STATUS_LABEL = {SAME: "Same", LOCAL_ONLY: "Only on this PC", CLOUD_ONLY: "Only i
 class DetailsMixin:
     """Part of App (see ui/app.py)."""
 
+    _hero_key = None                    # what the picture on top was made for
+
+    # ------------------------------------------------- the selected game, on top
+    def _build_hero(self, parent):
+        hf = tk.Frame(parent, relief="sunken", bd=2, bg=T["dark"])
+        hf.pack(fill="x")
+        self.hero_c = tk.Canvas(hf, width=200, height=HERO_MIN, highlightthickness=0, bd=0, bg=T["t1"])
+        self.hero_c.pack(fill="x")
+        self.hero_c.bind("<Configure>", lambda e: self._debounce("hero", 60, self._draw_hero))
+        self.hero_c.bind("<Button-3>", lambda e: self._options_menu() if self.game else None)
+        self.play_btn = Btn(self.hero_c, "▶  Play", self.play_current, kind="default", padx=22, pady=4)
+        self.page_btn = Btn(self.hero_c, "Saves and notes", self._toggle_details, padx=12, pady=4)
+        self.opt_btn = Btn(self.hero_c, "Options ▾", self._options_menu, pady=4)
+
+        # how its saves are doing, and what to do about it
+        sf = tk.Frame(parent, bg=T["face"], relief="sunken", bd=1)
+        sf.pack(fill="x", pady=4)
+        self.strip_mark = tk.Frame(sf, width=12, height=12, bg=T["shadow"])
+        self.strip_mark.pack(side="left", padx=(8, 8))
+        self.strip_name = label(sf, "", bold=True)
+        self.strip_name.pack(side="left")
+        self.strip_btn = Btn(sf, "", lambda: self._strip_do())
+        self.strip_btn.pack(side="right", padx=4, pady=3)
+        self.strip_text = label(sf, "", anchor="w")
+        self.strip_text.pack(side="left", fill="x", expand=True, padx=8)
+
+    def _size_hero(self):
+        """The art gets what a row of covers leaves; less of it while the saves and notes show."""
+        free = self.main_area.winfo_height() - self.strip_btn.winfo_reqheight() - 20
+        h = HERO_MIN if self.details_open else max(HERO_MIN, min(HERO_MAX, free - LIBRARY_MIN))
+        if int(self.hero_c.cget("height")) != h:
+            self.hero_c.configure(height=h)
+
+    def _toggle_details(self):
+        self.show_library() if self.details_open else self.show_details(self.game)
+
+    def _render_strip(self):
+        """The line under the art: the state of the game's saves in words, with a button for the next step."""
+        g = self.game
+        gs = self.settings.data["games"].get(g, {}) if g else {}
+        connected, idle = self.backend is not None, not self.busy
+        check = ("Check again", self.refresh_diff, True)
+        if not g:
+            mark, name, text, act = T["shadow"], "No games yet", "Add a game to start your library.", None
+        elif g in self.sessions:
+            mark, name, act = "#1d7a2e", "Playing now", None
+            text = ("Its saves are synced when it closes." if gs.get("auto_sync", True) and gs.get("local_path")
+                    else "Its saves aren't synced automatically.")
+        elif not gs.get("local_path"):
+            mark, name, text = T["shadow"], "No save folder", "Its saves aren't synced on this PC yet."
+            act = ("Find saves…", lambda: self.find_saves(self.game, explicit=True), True)
+        else:
+            mark, name, text, act = {
+                "synced": ("#1d7a2e", "Synced", "This PC and the cloud have the same saves.", check),
+                "cloud_newer": ("#1f4fbf", "Cloud is newer", "Another PC has newer saves. Play gets them first."
+                                if gs.get("auto_sync", True) else "Another PC has newer saves.",
+                                ("Get newer saves…", lambda: self.sync("down"), True)),
+                "changes": ("#8a5a00", "Not uploaded", "This PC has saves that the cloud doesn't.",
+                            ("Upload saves…", lambda: self.sync("up"), True)),
+                "conflict": ("#b3261e", "Conflict", "This PC and the cloud have different saves.",
+                             ("Choose which to keep…", lambda: self.auto_sync(self.game, "after", lambda ok: None),
+                              True)),
+            }.get(gs.get("state"), (T["shadow"], "Not checked yet", "Its saves haven't been compared with the cloud.",
+                                    ("Check now", self.refresh_diff, True)))
+            ls = gs.get("last_sync")
+            if ls:
+                text += f"   Last synced {'up' if ls['direction'] == 'up' else 'down'} {fmt_time(ls['time'])}."
+        self.strip_mark.configure(bg=mark)
+        self.strip_name.configure(text=name)
+        self.strip_text.configure(text=text)
+        self._strip_do = act[1] if act else (lambda: None)
+        self.strip_btn.configure(text=act[0] if act else "Check again")
+        self.strip_btn.state(["!disabled"] if act and connected and idle else ["disabled"])
+
+    # ------------------------------------------------- its saves, notes and settings
     def _build_details(self, parent):
         f = tk.Frame(parent, bg=T["face"])
-        top = tk.Frame(f, bg=T["face"])
-        top.pack(fill="x", pady=(2, 6))
-        Btn(top, "◀  Library", self.show_library).pack(side="left")
-        self.d_title = label(top, "", font=(UI[0], UI[1] + 4, "bold"))
-        self.d_title.pack(side="left", padx=12)
-
-        hf = tk.Frame(f, relief="sunken", bd=2, bg=T["dark"])
-        hf.pack(fill="x")
-        self.hero_c = tk.Canvas(hf, width=200, height=HERO_H, highlightthickness=0, bd=0, bg=T["t1"])
-        self.hero_c.pack(fill="x")
-        self.hero_c.bind("<Configure>", lambda e: self._debounce("hero", 100, self._draw_hero))
-        self.play_btn = Btn(self.hero_c, "▶  Play", self.play_current, kind="default", padx=18, pady=3)
-        self.down_btn = Btn(self.hero_c, "▼ Sync down", lambda: self.sync("down"), pady=3)
-        self.up_btn = Btn(self.hero_c, "▲ Sync up", lambda: self.sync("up"), pady=3)
-        self.opt_btn = Btn(self.hero_c, "Options ▾", self._options_menu, pady=3)
-
         nb = ttk.Notebook(f)
-        nb.pack(fill="both", expand=True, pady=(8, 0))
-        self._build_about_tab(nb)
-        self._build_mine_tab(nb)
+        nb.pack(fill="both", expand=True)
 
         # saves tab
         dt = tk.Frame(nb, bg=T["face"], padx=6, pady=6)
@@ -61,17 +119,41 @@ class DetailsMixin:
         self.folders_frame = tk.Frame(dt, bg=T["face"])
         self.folders_frame.pack(fill="x")
         self.folder_btns = []
+        sides = tk.Frame(dt, bg=T["face"])
+        sides.pack(fill="x", pady=(6, 0))
+        self.side_lbls = []
+        for i, name in enumerate(("This PC", "Cloud")):
+            sides.columnconfigure(i * 2, weight=1, uniform="side")
+            lb = tk.Label(sides, text=name, bg=T["field"], fg=T["ink"], font=UI, relief="sunken", bd=2, anchor="w",
+                          padx=8, pady=3)
+            lb.grid(row=0, column=i * 2, sticky="ew")
+            self.side_lbls.append(lb)
+        self.side_mark = tk.Label(sides, text="", width=3, bg=T["face"], fg=T["hi"], font=(UI[0], UI[1] + 3, "bold"))
+        self.side_mark.grid(row=0, column=1, padx=6)
         ft = tk.Frame(dt, bg=T["face"])
         ft.pack(fill="x", pady=6)
+        self.down_btn = Btn(ft, "▼ Sync down", lambda: self.sync("down"))
+        self.down_btn.pack(side="left")
+        self.up_btn = Btn(ft, "▲ Sync up", lambda: self.sync("up"))
+        self.up_btn.pack(side="left", padx=(4, 0))
+        self.excl_btn = Btn(ft, "Exclusions…", self._toggle_exclusions)
+        self.excl_btn.pack(side="left", padx=(4, 14))
         self.mirror_var = tk.BooleanVar(value=self.settings.data.get("mirror_deletes", True))
         check(ft, "Mirror deletions", self.mirror_var, self._save_mirror).pack(side="left")
         self.show_same = tk.BooleanVar(value=True)
         self.show_excl = tk.BooleanVar(value=True)
-        check(ft, "Show unchanged", self.show_same, self.render_diff).pack(side="left", padx=(14, 0))
+        check(ft, "Show unchanged", self.show_same, self.render_diff).pack(side="left", padx=(10, 0))
         check(ft, "Show excluded", self.show_excl, self.render_diff).pack(side="left", padx=10)
-        self.refresh_btn = Btn(ft, "Refresh diff", self.refresh_diff)
+        self.refresh_btn = Btn(ft, "Compare again", self.refresh_diff)
         self.refresh_btn.pack(side="right")
-        tf = tk.Frame(dt, bg=T["face"], relief="sunken", bd=2)
+        self.files_view = fv = tk.Frame(dt, bg=T["face"])
+        fv.pack(fill="both", expand=True)
+        bot = tk.Frame(fv, bg=T["face"])
+        bot.pack(side="bottom", fill="x", pady=(4, 0))
+        self.summary_lbl = label(bot, "", anchor="w")
+        self.summary_lbl.pack(side="left")
+        label(bot, "Double-click: compare  ·  Right-click: exclude", muted=True).pack(side="right")
+        tf = tk.Frame(fv, bg=T["face"], relief="sunken", bd=2)
         tf.pack(fill="both", expand=True)
         cols = ("status", "lsize", "ltime", "csize", "ctime", "hint")
         self.tree = ttk.Treeview(tf, columns=cols, show="tree headings", selectmode="browse", height=5)
@@ -94,15 +176,9 @@ class DetailsMixin:
         self.tree.bind("<Button-3>", self.on_tree_menu)
         self.tree.bind("<Button-2>", self.on_tree_menu)
         self.menu = menu(self)
-        bot = tk.Frame(dt, bg=T["face"])
-        bot.pack(fill="x", pady=(4, 0))
-        self.summary_lbl = label(bot, "", anchor="w")
-        self.summary_lbl.pack(side="left")
-        label(bot, "Double-click: compare  ·  Right-click: exclude", muted=True).pack(side="right")
 
-        # exclusions tab
-        et = tk.Frame(nb, bg=T["face"], padx=8, pady=8)
-        nb.add(et, text="Exclusions")
+        # exclusions: shown in place of the files
+        self.excl_view = et = tk.Frame(dt, bg=T["face"])
         label(et, "Excluded files and folders are never uploaded, downloaded or deleted. The list is stored "
                   "with the game in the cloud, so every PC uses it.", justify="left",
               wraplength=760).pack(anchor="w", pady=(0, 6))
@@ -121,6 +197,9 @@ class DetailsMixin:
             b.pack(fill="x", pady=(0, 4))
         label(et, "/Player.log  /Screenshots → relative to the save folder     *.log  Cache → that name anywhere"
                   "     * ? → wildcards", muted=True).pack(anchor="w", pady=(6, 0))
+
+        self._build_mine_tab(nb)
+        self._build_about_tab(nb)
 
         # game tab
         gt = tk.Frame(nb, bg=T["face"], padx=10, pady=8)
@@ -185,60 +264,50 @@ class DetailsMixin:
         self.clear_btn = Btn(r, "Delete cloud saves…", lambda: self.clear_saves(self.game), kind="danger")
         self.clear_btn.pack(side="right", padx=6)
 
-        # log tab
-        lt = tk.Frame(nb, bg=T["face"], padx=6, pady=6)
-        nb.add(lt, text="Log")
-        lwf = tk.Frame(lt, bg=T["face"], relief="sunken", bd=2)
-        lwf.pack(fill="both", expand=True)
-        self.log_txt = tk.Text(lwf, bg=T["field"], fg=T["ink"], bd=0, highlightthickness=0, font=MONO,
-                               state="disabled", wrap="none", padx=6, pady=4, height=6)
-        lsb = ttk.Scrollbar(lwf, orient="vertical", command=self.log_txt.yview)
-        self.log_txt.configure(yscrollcommand=lsb.set)
-        self.log_txt.pack(side="left", fill="both", expand=True)
-        lsb.pack(side="right", fill="y")
-        lb = tk.Frame(lt, bg=T["face"])
-        lb.pack(fill="x", pady=(6, 0))
-        label(lb, "This session only. The full log, kept across restarts, is in Help → Log…", muted=True).pack(
-            side="left")
-        Btn(lb, "Open full log…", self.open_log).pack(side="right")
         return f
+
+    def _toggle_exclusions(self, show=None):
+        show = not self.excl_view.winfo_manager() if show is None else show
+        (self.files_view if show else self.excl_view).pack_forget()
+        (self.excl_view if show else self.files_view).pack(fill="both", expand=True)
+        self._render_excl_btn()
+
+    def _render_excl_btn(self):
+        n = len(self.cfg.get("excludes", []))
+        self.excl_btn.configure(text="◀ Files" if self.excl_view.winfo_manager()
+                                else f"Exclusions ({n})…" if n else "Exclusions…")
 
     def _draw_hero(self):
         c, g = self.hero_c, self.game
         c.delete("all")
-        if not g:
-            return
-        w, h = max(c.winfo_width(), 300), HERO_H
-        art = self.art_info(g)
+        w, h = max(c.winfo_width(), 300), int(c.cget("height"))
+        art = self.art_info(g) if g else {}
         hero, logo = self._art_file(art.get("hero")), self._art_file(art.get("logo"))
         if theme_art is not None:
-            self._hero_img = ImageTk.PhotoImage(theme_art.hero_image(hero, logo, w, h, g, HERO_BAR))
+            key = (str(hero), str(logo), w, h, g)
+            if self._hero_key != key:                   # only the text changed otherwise
+                self._hero_img = ImageTk.PhotoImage(theme_art.hero_image(hero, logo, w, h, g or "Add your first game",
+                                                                         HERO_BAR))
+                self._hero_key = key
             c.create_image(0, 0, image=self._hero_img, anchor="nw")
+        if not g:
+            return
         st = self.stats_all.get(g, {})
         y = h - HERO_BAR // 2
-        played = fmt_play_long(st.get("seconds", 0))
-        c.create_text(18, y - 9, text=f"Played for {played}", fill="#ffffff", font=UIB, anchor="w")
+        c.create_text(18, y - 9, text=f"Played for {fmt_play_long(st.get('seconds', 0))}", fill="#ffffff", font=UIB,
+                      anchor="w")
         c.create_text(18, y + 10, text=f"Last played {fmt_ago(st.get('last_played'))}",
                       fill="#c9cdf2", font=UI, anchor="w")
         x = w - 14
-        for b in (self.opt_btn, self.up_btn, self.down_btn, self.play_btn):
+        for b in (self.opt_btn, self.page_btn, self.play_btn):
             c.create_window(x, y, window=b, anchor="e")
-            x -= b.winfo_reqwidth() + (14 if b is self.down_btn else 6)
-        chip = {"synced": ("✓  Synchronized", "#1d7a2e"), "cloud_newer": ("☁  Cloud is newer", "#1f4fbf"),
-                "changes": ("▲  Not uploaded", "#8a5a00"), "conflict": ("⚠  Conflict", "#b3261e")}.get(self.settings.data["games"].get(g, {}).get("state"))
-        if g in self.sessions:
-            chip = ("▶  Playing now", "#1d7a2e")
-        if chip:
-            t = c.create_text(w - 20, 18, text=chip[0], fill="#ffffff", font=UIB, anchor="ne")
-            x1, y1, x2, y2 = c.bbox(t)
-            r = c.create_rectangle(x1 - 8, y1 - 4, x2 + 8, y2 + 4, fill=chip[1], outline="#ffffff")
-            c.tag_raise(t, r)
+            x -= b.winfo_reqwidth() + 6
 
     def _options_menu(self):
         g = self.game
         m = menu(self)
         m.add_command(label="Set game executable…", command=lambda: self.pick_exe(g))
-        m.add_command(label="Choose save folder…", command=self.browse_folder)
+        m.add_command(label="Choose save folder…", command=lambda: self._choose_folder_of(g))
         m.add_command(label="Game info & artwork…", command=lambda: MetadataDialog(self, g))
         m.add_command(label="Reload artwork", command=lambda: self.art_q.put((g, True)))
         m.add_command(label="Reload game info", command=lambda: self.reload_info(g))
@@ -253,41 +322,63 @@ class DetailsMixin:
         m.tk_popup(self.opt_btn.winfo_rootx(), self.opt_btn.winfo_rooty() + self.opt_btn.winfo_height())
 
     def show_library(self):
+        """Back to the covers; the game stays selected."""
+        if not self.details_open:
+            return
+        self.details_open = False
+        self.page_btn.configure(text="Saves and notes")
         self.det_view.pack_forget()
         self.lib_view.pack(fill="both", expand=True)
-        self.game = None
-        self.lib_title.set_text("Library")
-        self.last_note("")
-        self._update_controls()
+        self._size_hero()
+        self._draw_hero()
         self._layout_grid()
 
     def show_details(self, g):
-        if self.busy or g not in self.all_games:
+        """Show the game's saves, notes and settings in place of the covers."""
+        if g not in self.all_games:
             return
-        self.selected = g
-        self._open_game(g)
-        self.lib_view.pack_forget()
-        self.det_view.pack(fill="both", expand=True)
-        self.lib_title.set_text(f"Library  ›  {g}")
+        self.select_game(g)
+        if not self.details_open:
+            self.details_open = True
+            self.page_btn.configure(text="◀  Library")
+            self.lib_view.pack_forget()
+            self.det_view.pack(fill="both", expand=True)
+            self._size_hero()
+            self._draw_hero()
+        if not self._scanned:
+            self.when_idle(lambda: self.refresh_diff() if self.game == g and not self._scanned else None)
+
+    def select_game(self, g):
+        """Show the game on top. Its saves are only compared when its page opens (or on Sync, Play, Check)."""
+        if g != self.game:
+            self._open_game(g)
+        self._layout_grid()
 
     def _open_game(self, name):
+        if self.game in self.all_games:         # what was typed but not saved yet belongs to the game shown until now
+            self._save_args()
+            for key in self.cmd_vars:
+                self._save_cmd(key)
+            self._save_mine_tags()
+            self._save_mine_notes()
         self.game = name
-        self.cfg, self.local_scan, self.cloud_scan = {"excludes": []}, {}, {}
+        self.cfg, self.local_scan, self.cloud_scan, self.diff = {"excludes": []}, {}, {}, []
+        self._scanned = False
         self.tree.delete(*self.tree.get_children())
+        self.entries = {}
         self.excl_list.delete(0, "end")
         self.summary_lbl.configure(text="")
+        self._toggle_exclusions(False)
+        self._render_sides()
         self._render_header()
         self._update_controls()
-        if name:
-            self._draw_hero()
-            self.refresh_diff()
+        self._draw_hero()
 
     def _render_header(self):
         g = self.game
         if not g:
             return
         gs = self.settings.data["games"].get(g, {})
-        self.d_title.configure(text=g)
         self._render_folders()
         exe = gs.get("exe")
         self.exe_lbl.configure(text=exe if exe else "Not set — choose the game's .exe to use Play")
@@ -309,9 +400,6 @@ class DetailsMixin:
                                else f"IGDB: {art['igdb_name']}" if art.get("igdb_name")
                                else "No artwork yet" if not self.settings.data.get(self.art_source().key_setting)
                                else "Artwork: searching…" if not art else "No artwork found")
-        ls = gs.get("last_sync")
-        self.last_note(f"Last sync from this PC: {'▲ up' if ls['direction'] == 'up' else '▼ down'}, "
-                       f"{fmt_time(ls['time'])}" if ls else "Never synced from this PC")
         self.play_btn.configure(text="■  Playing…" if g in self.sessions else "▶  Play")
         self._render_about()
         self._render_mine()
@@ -373,9 +461,6 @@ class DetailsMixin:
         d = EmulatorsDialog(self, on_close=lambda: self.game and self._render_header())
         self.wait_window(d)
 
-    def last_note(self, text):
-        self.backend_lbl.configure(text=text or self._backend_desc)
-
     # -------------------------------------------------------- save folders
     def _render_folders(self):
         """One row per save folder: the main one, then the extra ones listed in the game's cloud config."""
@@ -432,6 +517,11 @@ class DetailsMixin:
         m.add_command(label="Choose a single file…  (e.g. an emulator's .srm in a shared saves folder)",
                       command=lambda: self.choose_file(fid))
         m.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+
+    def _choose_folder_of(self, g):
+        """From the Options menu: its page first, since choosing needs the game's cloud settings."""
+        self.show_details(g)
+        self.when_idle(lambda: self.browse_folder() if self.game == g else None)
 
     def _ask_folder(self, fid, title):
         cur = self._roots(self.game, self.cfg).get(fid)
@@ -630,13 +720,14 @@ class DetailsMixin:
         if game != self.game:
             return
         self.cfg, self.local_scan, self.cloud_scan = res
+        self._scanned = True
         self.cfg.setdefault("excludes", [])
         self._render_folders()
         self._render_excludes()
         self.render_diff()
 
     def render_diff(self):
-        if not self.game:
+        if not self.game or not self._scanned:      # not compared yet: no files doesn't mean there are none
             return
         self.diff = self._diff(self.game, self.cfg, self.local_scan, self.cloud_scan)
         if self._local_path():
@@ -670,6 +761,18 @@ class DetailsMixin:
             f"This PC {sum(1 for e in inc if e.local)} files, {human_size(lsum)}   ·   "
             f"Cloud {sum(1 for e in inc if e.cloud)} files, {human_size(csum)}   ·   "
             f"{cnt[EXCLUDED]} excluded   ·   {state}"))
+        self._render_sides()
+
+    def _render_sides(self):
+        """This PC's and the cloud's saves side by side: when each was last changed, and which is ahead."""
+        for lb, name, side in zip(self.side_lbls, ("This PC", "Cloud"), ("local", "cloud")):
+            found = [f for e in self.diff if e.status != EXCLUDED and (f := getattr(e, side))]
+            newest = max((f.mtime for f in found), default=0)
+            lb.configure(text=f"{name}:   " + (f"{fmt_time(newest)}" if newest else "no saves" if self._scanned else "…"))
+        way = auto_direction(self.diff) if self._scanned else None
+        text, color = {"up": ("▶", "#8a5a00"), "down": ("◀", "#1f4fbf"), "ask": ("≠", "#b3261e")}.get(
+            way, ("=", "#1d7a2e"))
+        self.side_mark.configure(text=text if self._scanned else "", bg=color if self._scanned else T["face"])
 
     def on_tree_double(self, ev):
         iid = self.tree.identify_row(ev.y)
@@ -723,6 +826,7 @@ class DetailsMixin:
         self.excl_list.delete(0, "end")
         for p in self.cfg.get("excludes", []):
             self.excl_list.insert("end", f"  {p}")
+        self._render_excl_btn()
 
     def add_excludes(self, pats):
         ex = list(self.cfg.get("excludes", []))

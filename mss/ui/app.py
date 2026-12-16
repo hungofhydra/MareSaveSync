@@ -37,7 +37,7 @@ from .fs_settings import FsSettingsMixin
 from .fs_stats import FsStatsMixin
 from .fs_themes import FsThemesMixin
 from .update import UpdateMixin
-from .widgets import Btn, _mix, label, load_photo, menu, open_in_explorer, sunken_label, window
+from .widgets import Btn, _mix, load_photo, menu, open_in_explorer, sunken_label, window
 
 try:
     from PIL import ImageTk
@@ -73,8 +73,9 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         self._reconnect_job = None
         self.all_games: list[str] = []
         self.games: list[str] = []
-        self.game: str | None = None          # game open in the details page
-        self.selected: str | None = None      # highlighted cover in the library
+        self.game: str | None = None          # the selected game, shown on top (None only without any games)
+        self.details_open = False             # its saves, notes and settings show instead of the library
+        self._scanned = False                 # its saves were compared: cfg, the scans and diff below are its
         self.cfg: dict = {"excludes": []}
         self.local_scan: dict = {}
         self.cloud_scan: dict = {}
@@ -181,7 +182,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
                 self.attributes("-zoomed", not self.attributes("-zoomed"))
         top, _bar, body = window(content, APP_TITLE, self.icon16,
                                  [("_", self.minimize), ("□", toggle_max), ("×", self.destroy)])
-        top.pack(fill="x")
+        top.pack(fill="both", expand=True)
 
         mb = tk.Frame(body, bg=T["face"])
         mb.pack(fill="x")
@@ -202,40 +203,36 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
             tk.Menubutton(mb, text=name, menu=m, bg=T["face"], fg=T["ink"], activebackground=T["navy"],
                           activeforeground=T["hi"], font=UI, padx=7, pady=1, relief="flat").pack(side="left")
 
-        sr = tk.Frame(body, bg=T["face"], relief="groove", bd=2)
-        sr.pack(fill="x", pady=(2, 4))
-        label(sr, "Find game:").pack(side="left", padx=(6, 4), pady=4)
-        self.search_var = tk.StringVar()
-        self.search_var.trace_add("write", lambda *a: self._apply_filter())
-        e = tk.Entry(sr, textvariable=self.search_var, **self._field(sr))
-        e.pack(side="left", fill="x", expand=True, pady=4)
-        e.bind("<Return>", lambda ev: self._apply_filter(open_first=True))
-        Btn(sr, "Go", lambda: self._apply_filter(open_first=True), padx=14).pack(side="left", padx=6, pady=3)
+        self._build_library_bar(mb)
 
         bf = tk.Frame(body, bg=T["face"], relief="sunken", bd=2)
-        bf.pack(fill="x")
+        bf.pack(fill="x", pady=(4, 0))
         self.banner = tk.Canvas(bf, width=200, height=66, highlightthickness=0, bd=0, bg=T["t1"])
         self.banner.pack(fill="x")
         self.banner.bind("<Configure>", lambda e: self._debounce("banner", 120, self._draw_banner))
 
         st = tk.Frame(body, bg=T["face"])
-        st.pack(fill="x", pady=(5, 0))
+        st.pack(side="bottom", fill="x", pady=(5, 0))
         self.status = sunken_label(st, "Ready", width=36)
         self.status.pack(side="left")
         self.count_lbl = sunken_label(st, "", width=12)
         self.count_lbl.pack(side="left", padx=3)
-        self.backend_lbl = sunken_label(st, "Not connected")
-        self.backend_lbl.pack(side="left", fill="x", expand=True)
         self.settings_btn = Btn(st, "Settings…", self.open_settings)
         self.settings_btn.pack(side="right", padx=(4, 0))
+        self.backend_lbl = sunken_label(st, "Not connected", width=1)      # a long folder name is cut, not the buttons
+        self.backend_lbl.pack(side="left", fill="x", expand=True)
         self.signin_btn = Btn(st, "Sign in with Google", lambda: self.connect(interactive=True), kind="default")
         self.update_btn = Btn(st, "Update", self.install_update, kind="default")    # shown when one is found
 
-        lw, self.lib_title, lbody = window(content, "Library", self.icon16)
-        lw.pack(fill="both", expand=True, pady=(12, 0))
-        self.lib_view = self._build_library(lbody)
-        self.det_view = self._build_details(lbody)
+        # the selected game on top; below it the library, or that game's saves, notes and settings
+        self.main_area = tk.Frame(body, bg=T["face"])
+        self.main_area.pack(fill="both", expand=True, pady=(4, 0))
+        self.main_area.bind("<Configure>", lambda e: self._size_hero())
+        self._build_hero(self.main_area)
+        self.lib_view = self._build_library(self.main_area)
+        self.det_view = self._build_details(self.main_area)
         self.lib_view.pack(fill="both", expand=True)
+        self._render_strip()
         self._update_controls()
 
     def _build_taskbar(self):
@@ -343,19 +340,11 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
 
     def log(self, msg: str):
         applog.log.info(msg)
-        self._show_log_line(msg)
-
-    def _show_log_line(self, msg: str):
-        """Only in this session's Log tab (the log file has it already, or gets more detail)."""
-        self.log_txt.configure(state="normal")
-        self.log_txt.insert("end", f"{time.strftime('%H:%M:%S')}  {msg}\n")
-        self.log_txt.see("end")
-        self.log_txt.configure(state="disabled")
 
     def report_callback_exception(self, exc, val, tb):
         """An error in a Tk callback (a button, a timer, …): to the log file, which the windowed exe can show."""
         applog.log.error("Unexpected error", exc_info=(exc, val, tb))
-        self._show_log_line(f"Unexpected error: {val}  (details in the log: Help → Log…)")
+        self.status.configure(text="Unexpected error (see Help → Log…)")
         super().report_callback_exception(exc, val, tb)
 
     def log_ts(self, msg: str):
@@ -450,7 +439,6 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
                     else:
                         print(tb, file=sys.stderr)
                         applog.log.error(f"{label_} failed:\n{tb.rstrip()}")
-                        self._show_log_line(f"{label_} failed: {ex}")
                     if failed:
                         failed(ex)
                     else:
@@ -482,6 +470,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
             on(b, has_path and g not in self.sessions)
         for b, ok in self.folder_btns:
             on(b, has_game and ok)
+        self._render_strip()
         on(self.excl_btns[0], has_path)
         on(self.excl_btns[1], has_path)
         on(self.excl_btns[2], has_game)
@@ -511,8 +500,10 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
 
     def _save_args(self):
         if self.game:
-            self.settings.game(self.game)["args"] = self.args_var.get().strip()
-            self.settings.save()
+            text = self.args_var.get().strip()
+            if text != self.settings.data["games"].get(self.game, {}).get("args", ""):
+                self.settings.game(self.game)["args"] = text
+                self.settings.save()
 
     def _save_cmd(self, key):
         """key: "before_cmd" or "after_cmd" (see core/commands.py)."""
@@ -538,9 +529,8 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
             gs["state"] = state
             self.settings.save()
         if self.game == g:
-            self._draw_hero()
-        elif self.lib_view.winfo_ismapped():
-            self._debounce("grid", 100, self._layout_grid)
+            self._render_strip()
+        self._debounce("grid", 100, self._layout_grid)
 
     @staticmethod
     def _state_from(diff):
@@ -551,8 +541,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
 
     def _set_backend_desc(self, text):
         self._backend_desc = text
-        if not self.game:
-            self.backend_lbl.configure(text=text)
+        self.backend_lbl.configure(text=text)
 
     def connect(self, interactive=False, announce=False):
         """interactive: may open Google sign-in in the browser. announce: tell the user if there's no internet

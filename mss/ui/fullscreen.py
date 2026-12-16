@@ -72,7 +72,7 @@ class FullscreenMixin:
         if self._fs_c is None:
             self._fs_build()
         self._fs_view, self._fs_menu, self._fs_btn, self._fs_start = "home", None, 0, 0
-        self._fs_focus = self.game or self.selected
+        self._fs_focus = self.game
         self._fs_c.place(x=0, y=0, relwidth=1, relheight=1)
         tk.Misc.lift(self._fs_c)            # Canvas.lift() raises canvas items, not the widget
         self.attributes("-fullscreen", True)
@@ -355,12 +355,12 @@ class FullscreenMixin:
 
     def _fs_open(self, g):
         self._fs_view, self._fs_btn, self._fs_focus = "game", 0, g
-        self._fs_select(g)
+        if self._fs_select(g) and not self._scanned:
+            self.when_idle(lambda: self.refresh_diff() if self.game == g and not self._scanned else None)
 
     def _fs_select(self, g):
-        """Open the game in the desktop page underneath too: Sync and Check saves work on self.game."""
-        if self.game != g and not self.busy:
-            self.show_details(g)
+        """Select the game in the desktop window underneath too: Sync and Check saves work on self.game."""
+        self.select_game(g)
         return self.game == g
 
     def _fs_actions(self, g):
