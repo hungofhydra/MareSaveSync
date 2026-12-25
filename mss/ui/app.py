@@ -555,7 +555,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         """interactive: may open Google sign-in in the browser. announce: tell the user if there's no internet
         (otherwise being offline only shows in the status bar, and it's tried again every minute)."""
         s = self.settings.data
-        if s.get("backend") not in ("gdrive", "folder"):
+        if s.get("backend") not in storage.NAMES:
             self.open_settings(first_run=True)
             return
         self.signin_btn.pack_forget()
@@ -564,6 +564,8 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
             if s["backend"] == "gdrive":
                 b = storage.DriveBackend(storage.find_client_config(), app_dir() / "token.json",
                                           interactive=interactive)
+            elif s["backend"] == "webdav":
+                b = storage.DavBackend(s.get("webdav_url", ""), s.get("webdav_user", ""), s.get("webdav_password", ""))
             else:
                 b = storage.FolderBackend(s.get("folder_root", ""))
             b = storage.Locked(b)

@@ -14,6 +14,7 @@ from ..core import mine
 from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE
 from ..core.playtime import fmt_play_long
 from ..core.util import escape_pattern, fmt_time, human_size
+from ..storage import NAMES as STORAGE_NAMES
 from .fs_themes import ART_FITS
 from .fs_themes import NAMES as THEME_NAMES
 from .fullscreen import FS
@@ -73,8 +74,7 @@ class FsSettingsMixin:
                 ("This PC's name", d.get("device_name") or "—", self._fs_edit_name)]
         n = len(d.get("emulators", {}))
         rows.append(("Emulators", f"{n} set up" if n else "None", None))
-        storage = ("Google Drive" if self.backend.kind == "gdrive" else "Synced folder") if self.backend else \
-            "Not connected"
+        storage = STORAGE_NAMES[self.backend.kind] if self.backend else "Not connected"
         rows.append(("Storage", storage, None))
         return rows
 

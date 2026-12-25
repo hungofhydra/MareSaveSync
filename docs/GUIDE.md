@@ -307,7 +307,7 @@ mss/
                         installs.py (where Steam / Epic / GOG installed a game, and its .exe),
                         emulators.py (emulator presets and launch arguments), commands.py (a game's commands
                         before and after it), mine.py (your status, tags and notes), keys.py (API keys in the cloud)
-  storage/              cloud backends: folder.py, gdrive.py (+ oauth_client.py, the Google client), common.py
+  storage/              cloud backends: folder.py, webdav.py, gdrive.py (+ oauth_client.py, the Google client), common.py
   providers/            online services: sgdb.py (SteamGridDB API), igdb.py (IGDB API), steam.py (Steam store details),
                         wikipedia.py, ludusavi.py (Ludusavi's list of save locations)
   art/                  cover art: sources.py (registry), images.py (local cache)
@@ -333,6 +333,11 @@ mss/
   permission, so it can only see files it created, not the rest of your Drive.
 - **A synced folder** — e.g. your Google Drive for desktop folder `G:\My Drive`. No sign-in setup needed;
   wait for the Drive client to finish syncing before you Sync down on another PC.
+- **WebDAV** — Nextcloud, ownCloud, many NAS boxes: Settings → Storage: WebDAV → **Set up…**. For Nextcloud the address is
+  `https://<server>/remote.php/dav/files/<user name>`. The password is kept as plain text in `data\config.json`, so use
+  an app password if the server has them. The files are laid out as in a synced folder, so one PC can use WebDAV and
+  another the server's own sync client. WebDAV has no checksums: `hashes.json` in each game's folder holds them, and a file
+  that something else changed is downloaded once to compare it.
 
 ## Using it
 

@@ -80,7 +80,7 @@ click it.
 **Is it free?** Yes.
 
 **Do I need Google Drive?** You need somewhere to keep your saves between PCs. Google Drive works out of the box,
-and any folder that syncs across your PCs works too.
+and any folder that syncs across your PCs works too, or a WebDAV server such as Nextcloud.
 
 **Does it work with Steam, Epic or GOG games?** Yes. It works with any Windows game, wherever you got it.
 Games that already sync through Steam Cloud keep doing that on their own.

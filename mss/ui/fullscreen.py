@@ -26,6 +26,7 @@ from ..core import mine
 from ..core.diff import EXCLUDED, SAME, emptied, emptied_warning
 from ..core.playtime import fmt_ago, fmt_play_long, fmt_play_short
 from ..info import format as info_format
+from ..storage import NAMES as STORAGE_NAMES
 from . import fs_sound, gamepad
 from .dialogs.conflict import ConflictDialog
 from .fs_themes import NAMES as THEME_NAMES
@@ -626,7 +627,7 @@ class FullscreenMixin:
         if bat:
             right = self._fs_draw_battery(right, y, *bat) - p(30)
         if self.backend is not None:
-            text, color = "☁  " + ("Google Drive" if self.backend.kind == "gdrive" else "Synced folder"), FS["sub"]
+            text, color = "☁  " + STORAGE_NAMES[self.backend.kind], FS["sub"]
         else:
             text, color = self._backend_desc, FS["dim"]
         c.create_text(right, y, text=text, fill=color, font=self._fs_font(18), anchor="e")
