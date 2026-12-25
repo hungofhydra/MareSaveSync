@@ -11,8 +11,11 @@ Everything Mare Save Sync can do, in detail. New here? Start with the [README](.
    adds it with the first search result picked automatically. Games added before you set a key get that too.
    The description comes from the game's Steam store page; games that aren't on Steam (Epic exclusives,
    console games you run in an emulator, …) get the one from their Wikipedia article.
-4. To change it later: right-click a cover → **Game info & artwork…** — or click **Use image from file…**
-   there to use your own picture as the cover.
+4. To change it later: right-click a cover → **Game info & artwork…**. The current images are marked, and only
+   what you pick changes: open the tab (Cover, Banner, Wide cover or Logo) and click an image, or click **Use image
+   from file…** to use your own picture. Click it again to undo. A dot on a tab means it will change.
+   The name and description only change if you tick that box. If the wrong game was found, select the right one and
+   click **Use everything from this game**: it picks all its images and its info, for you to check before **Use this**.
 5. The artwork and its images are saved in the cloud in the game's `art/` folder, so every PC shows the
    same art (other PCs don't even need a SteamGridDB key). Like playtime, it's kept apart from the saves:
    deleting cloud saves or removing the game doesn't erase it (only _Purge all data_ does).
@@ -50,6 +53,27 @@ are doing (_Synced_, _Cloud is newer_, _Not uploaded_, _Conflict_) with a button
 - **Options ▾**, or a right-click on a cover or the art, has the rest: artwork, desktop shortcut, removing the game…
 - **Show**, **Sort** and **Find** are next to Add game. Enter in Find selects the first game found.
 - The art grows with the window; at least one row of covers always fits below it.
+
+### Looks
+
+Settings → Appearance → **Look** changes the whole app at once, without a restart (in fullscreen mode: ☰ → Settings →
+**Look of the whole app**). The choice is kept on this PC.
+
+- **Classic:** silver windows, a teal desktop and a starry night.
+- **Visual novel:** no classic windows at all. The app opens on a title screen: the menu on the left, your games in a
+  row, and a text box about the chosen one with **Continue** (or **Start**). Its banner fills the screen; games without one
+  get a moonlit academy and its heroine. Buttons, fields, tabs, windows and messages are drawn in the same style.
+  - Menu: **Continue** plays the chosen game, **Library** shows all covers with search and sorting, **Save data** is the
+    game's page (saves, notes, info, program), **Memories** is the playtime window and **Config** the settings. The **⋯**
+    button has the log, updates, backups folder and Exit.
+  - ← → choose a game on the title screen; the mouse wheel moves the row. A dot on a cover: its saves need something.
+  - Your own heroine: Settings → Appearance, an image with a transparent background. She stands there for every game.
+- **Sakura:** the same windows in pink, with cherry blossoms on the banner, behind the covers and on games without art.
+  Each game has up to five hearts that fill up as you play it, after 1, 5, 15, 40 and 100 hours. Fullscreen mode turns
+  pink too, and uses the **Novel** theme unless you've chosen another one there. Novel always has these colours, so you
+  can also use it with the Classic look.
+
+A **mascot image** in the same place puts a character of your own in the corner of the desktop.
 
 ## Playing
 
@@ -169,7 +193,7 @@ other Windows handhelds (their built-in controls count as an Xbox controller).
 
   | Theme | |
   |---|---|
-  | **Gallery** | One game's art fills the screen, small covers in the corner (the default) |
+  | **Gallery** | One game's art fills the screen, small covers in the corner (the default; with the Sakura look it's Novel) |
   | **Panels** | Tall slices of every game's art; the selected one opens wide |
   | **Marquee** | Wide covers along the bottom |
   | **Reel** | Wide covers down the side (▲ ▼ moves) |
@@ -177,6 +201,7 @@ other Windows handhelds (their built-in controls count as an Xbox controller).
   | **Shelf** | Boxed games on a shelf; the selected one turns to face you |
   | **Slash** | Slashed bars in each game's own colour (▲ ▼ moves) |
   | **Hand** | A hand of cards; opening a game plays it |
+  | **Novel** | A visual novel: your games stand behind a pink text box with their story and hearts |
   | **Classic** | The original look, with each game's details |
 
   **Game art** in Settings chooses how a game's banner is shown behind it all: **Whole picture** (all of it, its colours
@@ -198,7 +223,7 @@ other Windows handhelds (their built-in controls count as an Xbox controller).
 - **Sounds and vibration:** moving, choosing and going back make quiet sounds, and a question has its own. The
   controller vibrates when something fails (two short knocks) or a save conflict needs you (one long one). Both
   can be switched off in ☰ → Settings, or in the desktop Settings → Fullscreen mode.
-- **☰ → Settings:** theme, how game art is shown, animations, sounds, vibration, start in fullscreen mode, start with Windows, Discord status, mirror deletions, update
+- **☰ → Settings:** the look of the whole app (see Looks), theme, how game art is shown, animations, sounds, vibration, start in fullscreen mode, start with Windows, Discord status, mirror deletions, update
   checks, the SteamGridDB key and this PC's name (typed on the on-screen keyboard). **A** changes the selected one.
 - A game's page → **⋯ More:** **Show save files** lists the comparison with the cloud (differences first; **A** on a
   file shows both sides and can exclude it or its folder, **X** compares again), plus Sync automatically, Launch
@@ -323,7 +348,9 @@ mss/
     fs_themes.py        fullscreen mode's themes, and what moves and fades in them;  fs_art.py  draws their pictures
     fs_keyboard.py      the on-screen keyboard;  fs_add.py  Add game in fullscreen mode
     fs_settings.py      settings, a game's options and its save files in fullscreen mode;  fs_stats.py  playtime
-    theme.py  widgets.py  theme_art.py (banner/icon drawing)
+    theme.py (the looks' colours)  widgets.py  theme_art.py (banner/icon drawing)  sakura_art.py (the pink look's)
+    novel.py (the Visual novel look's window)  novel_kit.py (its buttons and fields)  novel_art.py (its scenes)
+    frameless.py (windows without Windows' title bar)  boxes.py (questions and messages)
     dialogs/            settings, metadata (game info & artwork picker), conflict, remove, diff_window
 ```
 

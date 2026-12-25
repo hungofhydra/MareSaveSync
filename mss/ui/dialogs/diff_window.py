@@ -8,7 +8,7 @@ from tkinter import ttk
 from ...core.compare import decode_text, hex_diff_lines, text_diff_lines
 from ...core.util import fmt_time, human_size
 from ..theme import MONO, T
-from ..widgets import Btn, label, window
+from ..widgets import Btn, label, well, window
 
 if TYPE_CHECKING:
     from ..app import App
@@ -34,7 +34,7 @@ class DiffWindow(tk.Toplevel):
         note = label(info, "", muted=True)
         note.pack(anchor="w", pady=(4, 0))
 
-        frame = tk.Frame(body, bg=T["face"], relief="sunken", bd=2)
+        frame = well(body)
         frame.pack(fill="both", expand=True)
         txt = tk.Text(frame, bg=T["field"], fg=T["ink"], bd=0, highlightthickness=0, font=MONO,
                       wrap="none", padx=8, pady=6)

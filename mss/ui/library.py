@@ -2,16 +2,26 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import ttk
 
 from .. import APP_TITLE
 from ..core import mine
 from ..core.playtime import fmt_play_short
 from .dialogs.metadata import MetadataDialog
 from .dialogs.remove import RemoveDialog
+from . import boxes as messagebox
+from . import theme
 from .mine import CHIP
-from .theme import GRID_BG, TILE_H, TILE_W, UI, UIB, T
-from .widgets import Btn, label, menu
+from .theme import TILE_H, TILE_W, UI, UIB, T
+from .widgets import Btn, entry, label, menu
+
+try:
+    from PIL import ImageTk
+    from . import sakura_art, theme_art
+except Exception:            # Pillow missing: a plain background
+    ImageTk = sakura_art = theme_art = None
+
+WALLPAPER = 240              # size of the pattern's tile
 
 # How the library can be sorted: {setting value: shown name}. Played and added games come newest/most first;
 # games never played (or added before that was recorded) go last, by name.
@@ -21,6 +31,7 @@ SORTS = {"name": "Name", "last_played": "Last played", "playtime": "Most played"
 class LibraryMixin:
     """Part of App (see ui/app.py)."""
 
+    _wallpaper = None                   # the picture behind the covers, once it's made
     added: dict = {}                    # game -> when it was added to the library (from the backend)
 
     def _list_games(self, b):
@@ -59,8 +70,8 @@ class LibraryMixin:
         self.reload_btn.pack(side="left", padx=6)
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", lambda *a: self._apply_filter())
-        e = tk.Entry(tb, textvariable=self.search_var, width=26, **self._field(tb))
-        e.pack(side="right", ipady=2, padx=(0, 2))
+        e = self.search_box = entry(tb, textvariable=self.search_var, width=26)
+        e.pack(side="right", ipady=0 if theme.novel() else 2, padx=(0, 2))
         e.bind("<Return>", lambda ev: self._apply_filter(open_first=True))
         label(tb, "Find:").pack(side="right", padx=(12, 4))
         how = self.settings.data.get("library_sort", "name")
@@ -80,9 +91,10 @@ class LibraryMixin:
 
     def _build_library(self, parent):
         f = tk.Frame(parent, bg=T["face"])
-        gf = tk.Frame(f, relief="sunken", bd=2, bg=GRID_BG)
+        flat = theme.novel()                        # (it's in a panel already)
+        gf = tk.Frame(f, relief="flat" if flat else "sunken", bd=0 if flat else 2, bg=T["grid"])
         gf.pack(fill="both", expand=True)
-        self.grid_c = tk.Canvas(gf, bg=GRID_BG, highlightthickness=0, bd=0, width=200, height=200)
+        self.grid_c = tk.Canvas(gf, bg=T["grid"], highlightthickness=0, bd=0, width=200, height=200)
         sb = ttk.Scrollbar(gf, orient="vertical", command=self.grid_c.yview)
         self.grid_c.configure(yscrollcommand=sb.set)
         self.grid_c.pack(side="left", fill="both", expand=True)
@@ -103,12 +115,24 @@ class LibraryMixin:
         cols = max(1, (w - pad) // cw)
         x0 = (w - cols * cw + pad) // 2
         items = self.games + [None]
+        rows = (len(items) + cols - 1) // cols
+        high = pad + rows * (TILE_H + cap + pad)
+        self._draw_wallpaper(w, max(high, c.winfo_height()))
         for i, g in enumerate(items):
             r, k = divmod(i, cols)
             x, y = x0 + k * cw, pad + r * (TILE_H + cap + pad)
             self._draw_add_tile(x, y) if g is None else self._draw_tile(i, g, x, y)
-        rows = (len(items) + cols - 1) // cols
-        c.configure(scrollregion=(0, 0, w, pad + rows * (TILE_H + cap + pad)))
+        c.configure(scrollregion=(0, 0, w, high))
+
+    def _draw_wallpaper(self, w, h):
+        """The pattern behind the covers (the pink look only)."""
+        if theme.look() != "sakura" or theme_art is None:
+            return
+        if self._wallpaper is None:
+            self._wallpaper = ImageTk.PhotoImage(sakura_art.wallpaper(WALLPAPER, T["grid"]))
+        for y in range(0, h, WALLPAPER):
+            for x in range(0, w, WALLPAPER):
+                self.grid_c.create_image(x, y, image=self._wallpaper, anchor="nw")
 
     def _chip(self, x, y, text, bg, fg="#ffffff", anchor="nw", tags=()):
         c = self.grid_c
@@ -125,12 +149,14 @@ class LibraryMixin:
         c.create_line(x - 4, y + TILE_H + 3, x - 4, y - 4, x + TILE_W + 3, y - 4, fill=T["hi"], tags=tid)
         c.create_line(x + TILE_W + 3, y - 4, x + TILE_W + 3, y + TILE_H + 3, x - 4, y + TILE_H + 3,
                       fill=T["dark"], tags=tid)
+        if g == self.game and T["ring"]:
+            c.create_rectangle(x - 6, y - 6, x + TILE_W + 5, y + TILE_H + 5, outline=T["ring"], width=3, tags=tid)
         c.create_image(x, y, image=self.cover_photo(g), anchor="nw", tags=tid)
         secs = self.stats_all.get(g, {}).get("seconds", 0)
         if g in self.sessions:
             self._chip(x + 4, y + 4, "▶ Playing", "#1d7a2e", tags=tid)
         elif secs:
-            self._chip(x + 4, y + 4, fmt_play_short(secs), T["navy"], tags=tid)
+            self._chip(x + 4, y + 4, ("♥ " if theme.pink() else "") + fmt_play_short(secs), T["navy"], tags=tid)
         state = self.settings.data["games"].get(g, {}).get("state")
         if state == "conflict":             # only saves that need something; "Synced" shows with the selected game
             self._chip(x + TILE_W - 4, y + 4, "⚠ Conflict", "#b3261e", anchor="ne", tags=tid)
@@ -144,10 +170,10 @@ class LibraryMixin:
         gs = self.settings.data["games"].get(g, {})
         ready = gs.get("local_path") or gs.get("exe") or gs.get("rom")
         t = c.create_text(x + TILE_W / 2, y + TILE_H + 12, text=g, width=TILE_W + 14, justify="center",
-                          fill="#ffffff" if ready else "#9d9dd0", font=UI, anchor="n", tags=tid)
+                          fill=T["grid_ink"] if ready else T["grid_dim"], font=UI, anchor="n", tags=tid)
         if g == self.game:
             x1, y1, x2, y2 = c.bbox(t)
-            r = c.create_rectangle(x1 - 3, y1 - 1, x2 + 3, y2 + 1, fill="#c9bdf0", outline="#ffffff",
+            r = c.create_rectangle(x1 - 3, y1 - 1, x2 + 3, y2 + 1, fill=T["grid_sel"], outline=T["hi"],
                                    dash=(1, 1), tags=tid)
             c.itemconfigure(t, fill=T["ink"])
             c.tag_raise(t, r)
@@ -158,9 +184,9 @@ class LibraryMixin:
 
     def _draw_add_tile(self, x, y):
         c = self.grid_c
-        c.create_rectangle(x, y, x + TILE_W, y + TILE_H, outline="#8f86d8", dash=(4, 3), width=2, tags="add")
-        c.create_text(x + TILE_W / 2, y + TILE_H / 2 - 12, text="+", fill="#c9bdf0", font=(UI[0], 30), tags="add")
-        c.create_text(x + TILE_W / 2, y + TILE_H / 2 + 22, text="Add game", fill="#c9bdf0", font=UIB, tags="add")
+        c.create_rectangle(x, y, x + TILE_W, y + TILE_H, outline=T["grid_add"], dash=(4, 3), width=2, tags="add")
+        c.create_text(x + TILE_W / 2, y + TILE_H / 2 - 12, text="+", fill=T["grid_add_ink"], font=(UI[0], 30), tags="add")
+        c.create_text(x + TILE_W / 2, y + TILE_H / 2 + 22, text="Add game", fill=T["grid_add_ink"], font=UIB, tags="add")
         c.tag_bind("add", "<Button-1>", lambda e: self.new_game() if not self.busy else None)
 
     def _select_tile(self, g):
@@ -248,7 +274,7 @@ class LibraryMixin:
         if self.backend is None:
             messagebox.showinfo(APP_TITLE, "Connect to your storage first (Settings).", parent=self)
             return
-        name = simpledialog.askstring("Add game", "Game name (used to find its info and cover art):", parent=self)
+        name = messagebox.askstring("Add game", "Game name (used to find its info and cover art):", parent=self)
         if not name or not name.strip():
             return
         name = name.strip()

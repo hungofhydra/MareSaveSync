@@ -7,7 +7,7 @@ from ..info import format as info_format
 from ..info import sources
 from ..providers import igdb, sgdb
 from .theme import UI, T
-from .widgets import Btn, label
+from .widgets import Btn, label, well
 
 
 class InfoMixin:
@@ -74,7 +74,7 @@ class InfoMixin:
         self.info_meta.pack(fill="x", pady=(2, 0))
         self.info_tags = label(at, "", muted=True, anchor="w", justify="left")
         self.info_tags.pack(fill="x")
-        df = tk.Frame(at, bg=T["face"], relief="sunken", bd=2)
+        df = well(at)
         df.pack(fill="both", expand=True, pady=(8, 0))
         self.info_desc = tk.Text(df, bg=T["field"], fg=T["ink"], bd=0, highlightthickness=0, font=(UI[0], UI[1] + 1),
                                  wrap="word", padx=10, pady=8, height=5, cursor="arrow")

@@ -8,7 +8,7 @@ from tkinter import ttk
 from ...core.diff import EXCLUDED, SAME, emptied, emptied_warning
 from ...core.util import fmt_time, human_size
 from ..theme import T
-from ..widgets import Btn, TitleBar, center_modal, label
+from ..widgets import Btn, TitleBar, center_modal, label, well
 
 if TYPE_CHECKING:
     from ..app import App
@@ -33,7 +33,7 @@ class ConflictDialog(tk.Toplevel):
               justify="left", wraplength=760).pack(anchor="w")
         label(f, "Which saves do you want to keep? The other side's files are zipped to a backup first.",
               justify="left").pack(anchor="w", pady=(2, 8))
-        tf = tk.Frame(f, bg=T["face"], relief="sunken", bd=2)
+        tf = well(f)
         tf.pack(fill="x")
         pending = [e for e in diff if e.status not in (SAME, EXCLUDED)]
         tv = ttk.Treeview(tf, columns=("pc", "cloud", "note"), show="tree headings",

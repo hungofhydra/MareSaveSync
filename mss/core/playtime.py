@@ -30,6 +30,14 @@ def fmt_play_long(sec) -> str:
     return f"{m // 60} h {m % 60} min"
 
 
+MAX_HEARTS = 5
+
+
+def hearts(sec) -> int:
+    """How close you and a game are, 0–5: a heart after 1, 5, 15, 40 and 100 hours (shown in the pink look)."""
+    return sum((sec or 0) >= h * 3600 for h in (1, 5, 15, 40, 100))
+
+
 def fmt_ago(ts) -> str:
     if not ts or ts < 1e9:
         return "never"

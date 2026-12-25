@@ -5,22 +5,27 @@ import tkinter as tk
 from typing import TYPE_CHECKING
 import json
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 from ... import APP_TITLE, launcher, storage, updater
 from ...paths import app_dir
+from .. import boxes as messagebox
 from ..fs_themes import ABOUT as THEME_ABOUT
 from ..fs_themes import ART_FITS, FIT_ABOUT
 from ..fs_themes import NAMES as THEME_NAMES
-from ..theme import UI, UIB, T
-from ..widgets import Btn, TitleBar, check, label
+from ..theme import LOOK_ABOUT, LOOKS, UI, T, look, novel
+from ..widgets import Btn, TitleBar, check, entry, label
+from ..widgets import group as group_box
 
 if TYPE_CHECKING:
     from ..app import App
 
 
+PAGES = ("Storage", "Artwork", "Appearance", "Fullscreen", "This PC")
+
+
 class SettingsDialog(tk.Toplevel):
-    def __init__(self, app: App, first_run=False):
+    def __init__(self, app: App, first_run=False, page="Storage"):
         super().__init__(app)
         self.app = app
         self.title(f"{APP_TITLE} — Settings")
@@ -41,18 +46,27 @@ class SettingsDialog(tk.Toplevel):
         bar.pack(fill="x", padx=2, pady=2)
         cols = tk.Frame(self, bg=T["face"], padx=12, pady=10)
         cols.pack(fill="both", expand=True)
-        left = tk.Frame(cols, bg=T["face"])
-        left.pack(side="left", fill="both", anchor="n")
-        right = tk.Frame(cols, bg=T["face"])
-        right.pack(side="left", fill="both", anchor="n", padx=(12, 0))
+        pages = {}
+        if novel():                     # larger controls: a page for each subject
+            nb = ttk.Notebook(cols)
+            nb.pack(fill="both", expand=True)
+            for name in PAGES:
+                pages[name] = tk.Frame(nb, bg=T["face"], pady=10)
+                nb.add(pages[name], text=name)
+            nb.select(pages[page if page in pages else PAGES[0]])
+            left = right = cols
+        else:
+            left = tk.Frame(cols, bg=T["face"])
+            left.pack(side="left", fill="both", anchor="n")
+            right = tk.Frame(cols, bg=T["face"])
+            right.pack(side="left", fill="both", anchor="n", padx=(12, 0))
 
-        def group(parent, title):
-            g = tk.LabelFrame(parent, text=f" {title} ", bg=T["face"], fg=T["ink"], font=UIB, bd=2,
-                              relief="groove", padx=10, pady=8)
+        def group(parent, title, page):
+            g = group_box(pages.get(page, parent), title)
             g.pack(fill="x", pady=(0, 10))
             return g
 
-        g = group(left, "Storage: Google Drive")
+        g = group(left, "Storage: Google Drive", "Storage")
         label(g, "Saves and playtime go to a MareSaveSync folder in your My Drive.\n"
                  "The app can only see files it created.", justify="left").pack(anchor="w", pady=(0, 6))
         token = app_dir() / "token.json"
@@ -70,22 +84,22 @@ class SettingsDialog(tk.Toplevel):
             label(g, "No Google client ID built in. Load a credentials.json once:", muted=True).pack(anchor="w", pady=(8, 4))
             Btn(g, "Load credentials.json…", self._load_client).pack(anchor="w")
 
-        d = group(left, "Storage: a synced folder")
+        d = group(left, "Storage: a synced folder", "Storage")
         label(d, "For example your Google Drive for desktop folder (G:\\My Drive).").pack(anchor="w", pady=(0, 6))
         row = tk.Frame(d, bg=T["face"])
         row.pack(fill="x")
-        tk.Entry(row, textvariable=self.root, width=34, **app._field(row)).pack(side="left", fill="x", expand=True)
+        entry(row, textvariable=self.root, width=34).pack(side="left", fill="x", expand=True)
         Btn(row, "Browse…", self._pick_root).pack(side="left", padx=(6, 0))
         Btn(row, "Use", self._use_folder).pack(side="left", padx=(6, 0))
 
-        w = group(left, "Storage: WebDAV")
+        w = group(left, "Storage: WebDAV", "Storage")
         row = tk.Frame(w, bg=T["face"])
         row.pack(fill="x")
         label(row, "✓ In use" if s.get("backend") == "webdav" else "Nextcloud, ownCloud, a NAS, …",
               fg="#1d7a2e" if s.get("backend") == "webdav" else T["ink"]).pack(side="left")
         Btn(row, "Set up…", self._use_webdav).pack(side="right")
 
-        em = group(left, "Emulators")
+        em = group(left, "Emulators", "This PC")
         n = len(s.get("emulators", {}))
         row = tk.Frame(em, bg=T["face"])
         row.pack(fill="x")
@@ -93,10 +107,10 @@ class SettingsDialog(tk.Toplevel):
             side="left")
         Btn(row, "Emulators…", self._emulators).pack(side="right")
 
-        st = group(left, "Startup")
+        st = group(left, "Startup", "This PC")
         check(st, "Start Mare Save Sync with Windows (minimized)", self.startup, self._toggle_startup).pack(anchor="w")
 
-        dc = group(left, "Discord")
+        dc = group(left, "Discord", "This PC")
         self.discord = tk.BooleanVar(value=s.get("discord_presence", True))
         box = check(dc, "Show the game I'm playing in my Discord status", self.discord, self._toggle_discord)
         box.pack(anchor="w")
@@ -107,26 +121,25 @@ class SettingsDialog(tk.Toplevel):
             label(dc, "Needs the Discord app running on this PC, with Activity Status on.", muted=True).pack(
                 anchor="w")
 
-        up = group(left, "Updates")
+        up = group(left, "Updates", "This PC")
         label(up, f"This is {APP_TITLE} {updater.current_text()}.").pack(anchor="w", pady=(0, 4))
         check(up, "Check for updates automatically (you're asked before installing)", self.check_updates,
               self._save_check_updates).pack(anchor="w")
         Btn(up, "Check now", self._check_now).pack(anchor="w", pady=(6, 0))
 
-        a = group(right, "Artwork (SteamGridDB)")
+        a = group(right, "Artwork (SteamGridDB)", "Artwork")
         label(a, "Covers and banners come from SteamGridDB. Get a free API key:\n"
                  "steamgriddb.com → log in → Preferences → API.", justify="left").pack(anchor="w", pady=(0, 6))
         row = tk.Frame(a, bg=T["face"])
         row.pack(fill="x")
-        tk.Entry(row, textvariable=self.key, width=36, show="•", **app._field(row)).pack(side="left", fill="x", expand=True)
+        entry(row, textvariable=self.key, width=36, show="•").pack(side="left", fill="x", expand=True)
         Btn(row, "Save key", self._save_key).pack(side="left", padx=(6, 0))
         label(a, "IGDB (optional, pick it under Game info & artwork). Needs a Twitch app, entered as\n"
                  "client_id:client_secret — dev.twitch.tv/console → Register Your Application.",
               justify="left").pack(anchor="w", pady=(10, 6))
         row = tk.Frame(a, bg=T["face"])
         row.pack(fill="x")
-        tk.Entry(row, textvariable=self.igdb_key, width=36, show="•", **app._field(row)).pack(
-            side="left", fill="x", expand=True)
+        entry(row, textvariable=self.igdb_key, width=36, show="•").pack(side="left", fill="x", expand=True)
         Btn(row, "Save key", self._save_igdb_key).pack(side="left", padx=(6, 0))
         row = tk.Frame(a, bg=T["face"])
         row.pack(fill="x", pady=(10, 0))
@@ -137,18 +150,29 @@ class SettingsDialog(tk.Toplevel):
                  "open that folder or Drive account can read them); Sync down takes them on another PC.",
               muted=True, justify="left").pack(anchor="w", pady=(4, 0))
 
-        ap = group(right, "Appearance")
-        label(ap, "Mascot image for the corner of the desktop\n(PNG with transparency looks best).",
+        ap = group(right, "Appearance", "Appearance")
+        row = tk.Frame(ap, bg=T["face"])
+        row.pack(anchor="w", pady=(0, 8))
+        label(row, "Look:").pack(side="left")
+        self.look = tk.StringVar(value=LOOKS[look()])
+        cb = ttk.Combobox(row, textvariable=self.look, values=list(LOOKS.values()), state="readonly", width=14, font=UI)
+        cb.pack(side="left", padx=6)
+        label(row, LOOK_ABOUT[look()], muted=True).pack(side="left")
+        cb.bind("<<ComboboxSelected>>", lambda e: self.after_idle(self._save_look))
+        label(ap, "Your own heroine for the title screen (a PNG with transparency looks best)." if novel() else
+              "Mascot image for the corner of the desktop (PNG with transparency looks best).",
               justify="left").pack(anchor="w", pady=(0, 6))
         row = tk.Frame(ap, bg=T["face"])
         row.pack(fill="x")
-        tk.Entry(row, textvariable=self.mascot, width=30, **app._field(row)).pack(side="left", fill="x", expand=True)
+        entry(row, textvariable=self.mascot, width=30).pack(side="left", fill="x", expand=True)
         Btn(row, "Browse…", self._pick_mascot).pack(side="left", padx=(6, 0))
         Btn(row, "Clear", lambda: self.mascot.set("")).pack(side="left", padx=(6, 0))
-        check(ap, "Also use it as the window and taskbar icon", self.mascot_icon).pack(anchor="w", pady=(6, 0))
-        Btn(ap, "Apply appearance", self._apply_appearance).pack(anchor="e", pady=(6, 0))
+        row = tk.Frame(ap, bg=T["face"])
+        row.pack(fill="x", pady=(6, 0))
+        check(row, "Also use it as the window and taskbar icon", self.mascot_icon).pack(side="left")
+        Btn(row, "Apply mascot", self._apply_appearance).pack(side="right")
 
-        fs = group(right, "Fullscreen mode")
+        fs = group(right, "Fullscreen mode", "Fullscreen")
         label(fs, "A full-screen view for handheld PCs, made for an Xbox controller\n"
                   "(like Steam Big Picture). F11 switches it on and off.", justify="left").pack(anchor="w", pady=(0, 6))
         check(fs, "Start in Fullscreen mode", self.start_fs, self._save_start_fs).pack(anchor="w")
@@ -187,10 +211,7 @@ class SettingsDialog(tk.Toplevel):
               muted=True, justify="left", wraplength=380).pack(anchor="w", pady=(6, 2))
         row = tk.Frame(fs, bg=T["face"])
         row.pack(fill="x")
-        e = tk.Entry(row, width=30, **app._field(row))
-        e.insert(0, exe)
-        e.configure(state="readonly", readonlybackground=T["field"])
-        e.pack(side="left", fill="x", expand=True)
+        entry(row, width=30, readonly=exe).pack(side="left", fill="x", expand=True)
         Btn(row, "Copy", lambda: (self.clipboard_clear(), self.clipboard_append(exe))).pack(side="left", padx=(6, 0))
         Btn(fs, "Open Fullscreen mode", self._open_fullscreen, kind="default").pack(anchor="e", pady=(8, 0))
 
@@ -296,6 +317,16 @@ class SettingsDialog(tk.Toplevel):
             ("Images", "*.png *.gif *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")])
         if p:
             self.mascot.set(p)
+
+    def _save_look(self):
+        app, key = self.app, next(k for k, v in LOOKS.items() if v == self.look.get())
+        if key == look():
+            return
+        app.set_look(key)                       # closes this window with everything else in the old colours
+        if look() == key:
+            app.after_idle(lambda: SettingsDialog(app, page="Appearance"))
+        else:
+            self.look.set(LOOKS[look()])        # the app was busy
 
     def _apply_appearance(self):
         p = self.mascot.get().strip()

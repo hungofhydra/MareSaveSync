@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from ... import applog
 from ...storage import NAMES as STORAGE_NAMES
 from ..theme import MONO, T
-from ..widgets import Btn, check, label, open_in_explorer, window
+from ..widgets import Btn, check, label, open_in_explorer, well, window
 
 if TYPE_CHECKING:
     from ..app import App
@@ -34,7 +34,7 @@ class LogWindow(tk.Toplevel):
         self.errors_only = tk.BooleanVar(value=False)
         check(top, "Errors only", self.errors_only, self.reload).pack(side="right")
 
-        frame = tk.Frame(body, bg=T["face"], relief="sunken", bd=2)
+        frame = well(body)
         frame.pack(fill="both", expand=True)
         self.txt = tk.Text(frame, bg=T["field"], fg=T["ink"], bd=0, highlightthickness=0, font=MONO,
                            wrap="none", padx=8, pady=6)

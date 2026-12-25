@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import simpledialog, ttk
+from tkinter import ttk
 from typing import TYPE_CHECKING
 
 from ...core import history
 from ...core.util import fmt_time, human_size
+from .. import boxes
 from ..theme import T
-from ..widgets import Btn, check, label, window
+from ..widgets import Btn, check, label, well, window
 
 if TYPE_CHECKING:
     from ..app import App
@@ -55,7 +56,7 @@ class HistoryWindow(tk.Toplevel):
         self.files.pack(side="left", fill="x", expand=True)
         fs.pack(side="right", fill="y")
 
-        tf = tk.Frame(body, bg=T["face"], relief="sunken", bd=2)
+        tf = well(body)
         tf.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(tf, columns=("what", "name", "files", "size", "where"), show="tree headings",
                                  selectmode="browse", height=8)
@@ -131,7 +132,7 @@ class HistoryWindow(tk.Toplevel):
 
     def _new(self):
         if self._idle():
-            name = simpledialog.askstring("Snapshot", "A name for it, such as “before the last boss” (optional):",
+            name = boxes.askstring("Snapshot", "A name for it, such as “before the last boss” (optional):",
                                           parent=self)
             if name is not None and self._idle():
                 self.app.take_snapshot(self.game, " ".join(name.split())[:80], self.reload)
@@ -143,7 +144,7 @@ class HistoryWindow(tk.Toplevel):
     def _name(self):
         e = self.entry
         if e and self._idle():
-            name = simpledialog.askstring("Name", "Name (named ones are never cleaned up):", parent=self,
+            name = boxes.askstring("Name", "Name (named ones are never cleaned up):", parent=self,
                                           initialvalue=e.label)
             if name is not None and self._idle():
                 self.app.label_entry(self.game, e, name, self.reload)

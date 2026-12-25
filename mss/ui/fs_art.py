@@ -15,13 +15,18 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
-from . import theme_art
+from . import sakura_art, theme_art
+from .theme import T
 
-INK = (6, 8, 30)
 DEFAULT_TINT = (127, 178, 255)
 TILT = 8                                    # degrees the Slash theme's bars lean
 LATIN = ("seguisb.ttf", "segoeuib.ttf", "DejaVuSans-Bold.ttf")
 CJK = ("YuGothB.ttc", "meiryob.ttc", "msgothic.ttc", "malgunbd.ttf", "msyhbd.ttc", "msjhbd.ttc")
+
+
+def _ink() -> tuple:
+    """What art is darkened with, so text can sit on it."""
+    return theme_art._hex(T["shade"])
 
 
 # ------------------------------------------------------------------- reading art
@@ -167,9 +172,10 @@ def logo_image(path, text: str, w: int, h: int) -> Image.Image:
 
 
 # ------------------------------------------------------------------- building blocks
-def shade(img: Image.Image, side: str, size: int, alpha: float, color=INK) -> Image.Image:
+def shade(img: Image.Image, side: str, size: int, alpha: float, color=None) -> Image.Image:
     """Darken one side ("bottom", "left", "top"), fading out over `size` pixels."""
     w, h = img.size
+    color = color or _ink()
     grad = Image.linear_gradient("L").point(lambda v: int(v * alpha))       # 0 at the top → strong at the bottom
     mask = Image.new("L", (w, h), 0)
     if side == "left":
@@ -253,8 +259,8 @@ def _glow(size, mask, color, blur, strength=0.8) -> Image.Image:
     return out
 
 
-def pill(w: int, h: int, r: int, color=INK, alpha: int = 200) -> Image.Image:
-    out = Image.new("RGBA", (w, h), tuple(color) + (0,))
+def pill(w: int, h: int, r: int, color=None, alpha: int = 200) -> Image.Image:
+    out = Image.new("RGBA", (w, h), tuple(color or _ink()) + (0,))
     out.putalpha(_round_mask(w, h, r).point(lambda v: v * alpha // 255))
     return out
 
@@ -329,7 +335,7 @@ def moon(hero, cover, size, s, tint_rgb, W=0, H=0, cy=0, ring=None) -> Image.Ima
         im = _crop(hero, size, size) or _cover(cover, size, size, "")
     limb = _mask(size, size, lambda d, k: d.ellipse((-size * k * .06, -size * k * .05, size * k * .93, size * k * .95),
                                                     fill=255)).filter(ImageFilter.GaussianBlur(size * 0.045))
-    im = Image.composite(im, Image.blend(im, Image.new("RGB", im.size, INK), 0.8), limb)
+    im = Image.composite(im, Image.blend(im, Image.new("RGB", im.size, _ink()), 0.8), limb)
     pad = max(6, round((90 if W else 26) * s))
     shape = Image.new("L", (size + 2 * pad,) * 2, 0)
     disc = _mask(size, size, lambda d, k: d.ellipse((0, 0, size * k - 1, size * k - 1), fill=255))
@@ -409,7 +415,7 @@ def _quad(im: Image.Image, size, quad) -> Image.Image:
 
 def spine(logo, title, w, h, tint_rgb) -> Image.Image:
     """The side of a game's box, with its logo running up it."""
-    im = Image.new("RGB", (w, h), mix(INK, tint_rgb, 0.42))
+    im = Image.new("RGB", (w, h), mix(_ink(), tint_rgb, 0.42))
     d = ImageDraw.Draw(im)
     for i in range(max(1, w // 7)):
         t = 1 - i / max(1, w // 7)
@@ -466,9 +472,9 @@ def backdrop(theme: str, view: str, hero, cover, W: int, H: int, fit: str = "who
     game = view == "game"
     color = tint(str(cover or hero) if cover or hero else None)
     if theme == "panels":
-        return Image.new("RGB", (W, H), INK)
+        return Image.new("RGB", (W, H), _ink())
     if theme == "moonrise" and not game:
-        im = blurred(hero or cover, W, H, 0.4) or Image.new("RGB", (W, H), INK)
+        im = blurred(hero or cover, W, H, 0.4) or Image.new("RGB", (W, H), _ink())
         d = ImageDraw.Draw(im)
         rnd = random.Random(7)
         for _ in range(140):
@@ -483,6 +489,9 @@ def backdrop(theme: str, view: str, hero, cover, W: int, H: int, fit: str = "who
     if theme == "moonrise":                     # an opened moon spreads from the moon (see moon()): the same crop
         fit = "fill"
     im = banner(hero, W, H, fit, target) or full_art(None, cover, W, H)
+    if theme == "novel":
+        im = shade(im, "bottom", p(620), 0.9, sakura_art.PLUM)
+        return sakura_art.scatter(im, 34, p(12), p(30))
     if theme == "marquee":
         return shade(im, "bottom", p(460 if game else 340), 0.85 if game else 0.75)
     if theme == "reel":
@@ -503,9 +512,9 @@ def backdrop(theme: str, view: str, hero, cover, W: int, H: int, fit: str = "who
             m = _mask(W, H, lambda d, k: d.polygon([(x * k, y * k) for x, y in points], fill=alpha))
             im = Image.composite(Image.new("RGB", (W, H), what), im, m)
         wedge([(0, 0), (p(285), 0), (p(87), H), (0, H)], color)
-        wedge([(0, 0), (p(260), 0), (p(62), H), (0, H)], INK)
+        wedge([(0, 0), (p(260), 0), (p(62), H), (0, H)], _ink())
         if game:
-            wedge([(0, H - p(350)), (p(900), H - p(400)), (p(790), H), (0, H)], INK, 228)
+            wedge([(0, H - p(350)), (p(900), H - p(400)), (p(790), H), (0, H)], _ink(), 228)
         return im
     return shade(im, "bottom", p(760 if game else 520), 0.92 if game else 0.86)       # gallery, an opened moon
 

@@ -6,18 +6,20 @@ import os
 import tkinter as tk
 from collections import Counter
 from pathlib import Path
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, ttk
 
 from ..art import images
 from ..core import folders
 from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE, auto_direction
 from ..core.excludes import matching_patterns
-from ..core.playtime import fmt_ago, fmt_play_long
+from ..core.playtime import MAX_HEARTS, fmt_ago, fmt_play_long, hearts
 from ..core.util import escape_pattern, fmt_time, human_size
 from .dialogs.metadata import MetadataDialog
 from .dialogs.diff_window import DiffWindow
+from . import boxes as messagebox
+from . import theme
 from .theme import HERO_BAR, HERO_MAX, HERO_MIN, LIBRARY_MIN, MONO, UI, UIB, C, T
-from .widgets import Btn, check, label, menu, open_in_explorer
+from .widgets import Btn, check, entry, label, menu, open_in_explorer, readout, well
 
 try:
     from PIL import ImageTk
@@ -69,12 +71,12 @@ class DetailsMixin:
     def _toggle_details(self):
         self.show_library() if self.details_open else self.show_details(self.game)
 
-    def _render_strip(self):
-        """The line under the art: the state of the game's saves in words, with a button for the next step."""
+    def _save_state(self) -> tuple:
+        """The state of the selected game's saves: (colour, name, in words, the next step), the last being None or
+        (its button's text, what it does)."""
         g = self.game
         gs = self.settings.data["games"].get(g, {}) if g else {}
-        connected, idle = self.backend is not None, not self.busy
-        check = ("Check again", self.refresh_diff, True)
+        check = ("Check again", self.refresh_diff)
         if not g:
             mark, name, text, act = T["shadow"], "No games yet", "Add a game to start your library.", None
         elif g in self.sessions:
@@ -83,29 +85,33 @@ class DetailsMixin:
                     else "Its saves aren't synced automatically.")
         elif not gs.get("local_path"):
             mark, name, text = T["shadow"], "No save folder", "Its saves aren't synced on this PC yet."
-            act = ("Find saves…", lambda: self.find_saves(self.game, explicit=True), True)
+            act = ("Find saves…", lambda: self.find_saves(self.game, explicit=True))
         else:
             mark, name, text, act = {
                 "synced": ("#1d7a2e", "Synced", "This PC and the cloud have the same saves.", check),
                 "cloud_newer": ("#1f4fbf", "Cloud is newer", "Another PC has newer saves. Play gets them first."
                                 if gs.get("auto_sync", True) else "Another PC has newer saves.",
-                                ("Get newer saves…", lambda: self.sync("down"), True)),
+                                ("Get newer saves…", lambda: self.sync("down"))),
                 "changes": ("#8a5a00", "Not uploaded", "This PC has saves that the cloud doesn't.",
-                            ("Upload saves…", lambda: self.sync("up"), True)),
+                            ("Upload saves…", lambda: self.sync("up"))),
                 "conflict": ("#b3261e", "Conflict", "This PC and the cloud have different saves.",
-                             ("Choose which to keep…", lambda: self.auto_sync(self.game, "after", lambda ok: None),
-                              True)),
+                             ("Choose which to keep…", lambda: self.auto_sync(self.game, "after", lambda ok: None))),
             }.get(gs.get("state"), (T["shadow"], "Not checked yet", "Its saves haven't been compared with the cloud.",
-                                    ("Check now", self.refresh_diff, True)))
+                                    ("Check now", self.refresh_diff)))
             ls = gs.get("last_sync")
             if ls:
                 text += f"   Last synced {'up' if ls['direction'] == 'up' else 'down'} {fmt_time(ls['time'])}."
+        return mark, name, text, act
+
+    def _render_strip(self):
+        """The line under the art: the state of the game's saves in words, with a button for the next step."""
+        mark, name, text, act = self._save_state()
         self.strip_mark.configure(bg=mark)
         self.strip_name.configure(text=name)
         self.strip_text.configure(text=text)
         self._strip_do = act[1] if act else (lambda: None)
         self.strip_btn.configure(text=act[0] if act else "Check again")
-        self.strip_btn.state(["!disabled"] if act and connected and idle else ["disabled"])
+        self.strip_btn.state(["!disabled"] if act and self.backend is not None and not self.busy else ["disabled"])
 
     # ------------------------------------------------- its saves, notes and settings
     def _build_details(self, parent):
@@ -124,8 +130,9 @@ class DetailsMixin:
         self.side_lbls = []
         for i, name in enumerate(("This PC", "Cloud")):
             sides.columnconfigure(i * 2, weight=1, uniform="side")
-            lb = tk.Label(sides, text=name, bg=T["field"], fg=T["ink"], font=UI, relief="sunken", bd=2, anchor="w",
-                          padx=8, pady=3)
+            lb = readout(sides, name)
+            if not theme.novel():
+                lb.configure(padx=8, pady=3)
             lb.grid(row=0, column=i * 2, sticky="ew")
             self.side_lbls.append(lb)
         self.side_mark = tk.Label(sides, text="", width=3, bg=T["face"], fg=T["hi"], font=(UI[0], UI[1] + 3, "bold"))
@@ -155,7 +162,7 @@ class DetailsMixin:
         self.summary_lbl = label(bot, "", anchor="w")
         self.summary_lbl.pack(side="left")
         label(bot, "Double-click: compare  ·  Right-click: exclude", muted=True).pack(side="right")
-        tf = tk.Frame(fv, bg=T["face"], relief="sunken", bd=2)
+        tf = well(fv)
         tf.pack(fill="both", expand=True)
         cols = ("status", "lsize", "ltime", "csize", "ctime", "hint")
         self.tree = ttk.Treeview(tf, columns=cols, show="tree headings", selectmode="browse", height=5)
@@ -216,15 +223,13 @@ class DetailsMixin:
         label(r, "an emulator starts the game's ROM", muted=True).pack(side="left", padx=4)
         self.rom_row = r = tk.Frame(gt, bg=T["face"])
         label(r, "ROM on this PC:", width=24, anchor="w").pack(side="left")
-        self.rom_lbl = tk.Label(r, text="—", bg=T["field"], fg=T["ink"], font=UI, relief="sunken", bd=2,
-                                anchor="w", padx=4)
+        self.rom_lbl = readout(r, "—")
         self.rom_lbl.pack(side="left", fill="x", expand=True, padx=6, ipady=1)
         Btn(r, "Browse…", lambda: self.pick_rom(self.game)).pack(side="left")
         self.exe_row = r = tk.Frame(gt, bg=T["face"])
         r.pack(fill="x")
         label(r, "Game executable on this PC:", width=24, anchor="w").pack(side="left")
-        self.exe_lbl = tk.Label(r, text="—", bg=T["field"], fg=T["ink"], font=UI, relief="sunken", bd=2,
-                                anchor="w", padx=4)
+        self.exe_lbl = readout(r, "—")
         self.exe_lbl.pack(side="left", fill="x", expand=True, padx=6, ipady=1)
         self.exe_btn = Btn(r, "Browse…", lambda: self.pick_exe(self.game))
         self.exe_btn.pack(side="left")
@@ -232,7 +237,7 @@ class DetailsMixin:
         r.pack(fill="x", pady=(6, 0))
         label(r, "Launch options:", width=24, anchor="w").pack(side="left")
         self.args_var = tk.StringVar()
-        ae = tk.Entry(r, textvariable=self.args_var, **self._field(r))
+        ae = entry(r, textvariable=self.args_var)
         ae.pack(side="left", fill="x", expand=True, padx=6)
         ae.bind("<FocusOut>", lambda e: self._save_args())
         ae.bind("<Return>", lambda e: self._save_args())
@@ -242,7 +247,7 @@ class DetailsMixin:
             r.pack(fill="x", pady=(6, 0))
             label(r, text, width=24, anchor="w").pack(side="left")
             self.cmd_vars[key] = tk.StringVar()
-            ce = tk.Entry(r, textvariable=self.cmd_vars[key], **self._field(r))
+            ce = entry(r, textvariable=self.cmd_vars[key])
             ce.pack(side="left", fill="x", expand=True, padx=6)
             ce.bind("<FocusOut>", lambda e, k=key: self._save_cmd(k))
             ce.bind("<Return>", lambda e, k=key: self._save_cmd(k))
@@ -286,7 +291,7 @@ class DetailsMixin:
         art = self.art_info(g) if g else {}
         hero, logo = self._art_file(art.get("hero")), self._art_file(art.get("logo"))
         if theme_art is not None:
-            key = (str(hero), str(logo), w, h, g)
+            key = (str(hero), str(logo), w, h, g, theme.look())
             if self._hero_key != key:                   # only the text changed otherwise
                 self._hero_img = ImageTk.PhotoImage(theme_art.hero_image(hero, logo, w, h, g or "Add your first game",
                                                                          HERO_BAR))
@@ -297,9 +302,15 @@ class DetailsMixin:
         st = self.stats_all.get(g, {})
         y = h - HERO_BAR // 2
         c.create_text(18, y - 9, text=f"Played for {fmt_play_long(st.get('seconds', 0))}", fill="#ffffff", font=UIB,
-                      anchor="w")
+                      anchor="w", tags="played")
         c.create_text(18, y + 10, text=f"Last played {fmt_ago(st.get('last_played'))}",
-                      fill="#c9cdf2", font=UI, anchor="w")
+                      fill=T["hero_sub"], font=UI, anchor="w", tags="played")
+        if theme.pink():                    # like the affection meter of a visual novel
+            x = max(c.bbox("played")[2], 170) + 18
+            for i in range(MAX_HEARTS):
+                c.create_text(x + i * 19, y, text="♥",          # (Tahoma has no ♡)
+                              fill="#ff9cc8" if i < hearts(st.get("seconds", 0)) else "#8d5273",
+                              font=(UI[0], UI[1] + 5), anchor="w")
         x = w - 14
         for b in (self.opt_btn, self.page_btn, self.play_btn):
             c.create_window(x, y, window=b, anchor="e")
@@ -336,16 +347,20 @@ class DetailsMixin:
         self._draw_hero()
         self._layout_grid()
 
+    def _open_details(self):
+        """Put its page in place of the covers."""
+        self.details_open = True
+        self.page_btn.configure(text="◀  Library")
+        self.lib_view.pack_forget()
+        self.det_view.pack(fill="both", expand=True)
+
     def show_details(self, g):
         """Show the game's saves, notes and settings in place of the covers."""
         if g not in self.all_games:
             return
         self.select_game(g)
         if not self.details_open:
-            self.details_open = True
-            self.page_btn.configure(text="◀  Library")
-            self.lib_view.pack_forget()
-            self.det_view.pack(fill="both", expand=True)
+            self._open_details()
             self._size_hero()
             self._draw_hero()
         if not self._scanned:
@@ -359,11 +374,7 @@ class DetailsMixin:
 
     def _open_game(self, name):
         if self.game in self.all_games:         # what was typed but not saved yet belongs to the game shown until now
-            self._save_args()
-            for key in self.cmd_vars:
-                self._save_cmd(key)
-            self._save_mine_tags()
-            self._save_mine_notes()
+            self._save_typed()
         self.game = name
         self.cfg, self.local_scan, self.cloud_scan, self.diff = {"excludes": []}, {}, {}, []
         self._scanned = False
@@ -376,6 +387,13 @@ class DetailsMixin:
         self._render_header()
         self._update_controls()
         self._draw_hero()
+
+    def _save_typed(self):
+        self._save_args()
+        for key in self.cmd_vars:
+            self._save_cmd(key)
+        self._save_mine_tags()
+        self._save_mine_notes()
 
     def _render_header(self):
         g = self.game
@@ -489,8 +507,7 @@ class DetailsMixin:
                 text = "Windows registry:  " + ",  ".join(p.keys)
             elif folders.is_file_root(p) and Path(p).name != p.cloud_name:
                 text += f"   (in the cloud as {p.cloud_name})"
-            tk.Label(r, text=text, bg=T["field"], fg=T["ink"], font=UI, relief="sunken", bd=2, anchor="w",
-                     padx=4).pack(side="left", fill="x", expand=True, padx=6, ipady=1)
+            readout(r, text).pack(side="left", fill="x", expand=True, padx=6, ipady=1)
             choose = Btn(r, "Choose…", None)
             choose.configure(command=lambda fid=fid, b=choose: self.choose_folder_menu(fid, b))
             choose.pack(side="left")
@@ -512,8 +529,8 @@ class DetailsMixin:
         self._update_controls()
 
     def choose_folder_menu(self, fid, btn):
-        m = tk.Menu(self, tearoff=0, bg=C["panel2"], fg=C["fg"], activebackground=C["sel"],
-                    activeforeground=C["fg"])
+        m = menu(self) if theme.novel() else tk.Menu(self, tearoff=0, bg=C["panel2"], fg=C["fg"],
+                                                    activebackground=C["sel"], activeforeground=C["fg"])
         if not fid:
             m.add_command(label="Find automatically", command=lambda: self.find_saves(self.game, explicit=True))
         m.add_command(label="Browse…", command=lambda: self.browse_folder(fid))
@@ -543,7 +560,7 @@ class DetailsMixin:
 
     def type_folder(self, fid=folders.MAIN):
         cur = self._roots(self.game, self.cfg).get(fid)
-        d = simpledialog.askstring(
+        d = messagebox.askstring(
             "Save folder", "Full path of the save folder on this PC, e.g.\n"
             r"%USERPROFILE%\AppData\LocalLow\Studio\Game", parent=self,
             initialvalue="" if not cur or folders.is_file_root(cur) and cur.made_up else cur)
@@ -640,7 +657,7 @@ class DetailsMixin:
             messagebox.showerror("Add folder", f"{d}\noverlaps another save folder of this game:\n{other}",
                                  parent=self)
             return
-        name = simpledialog.askstring("Add folder", "Name for this folder (every PC sees it under this name):",
+        name = messagebox.askstring("Add folder", "Name for this folder (every PC sees it under this name):",
                                       parent=self, initialvalue=Path(d).name)
         if not name or not name.strip():
             return
@@ -881,7 +898,7 @@ class DetailsMixin:
                 self.add_excludes(["/" + escape_pattern(rel)])
 
     def exclude_pattern(self):
-        p = simpledialog.askstring("Add pattern", "Pattern to exclude, e.g.  *.log   Cache   /Screenshots",
+        p = messagebox.askstring("Add pattern", "Pattern to exclude, e.g.  *.log   Cache   /Screenshots",
                                    parent=self)
         if p and p.strip():
             self.add_excludes([p.strip()])

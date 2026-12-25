@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import messagebox
 from typing import TYPE_CHECKING
 
+from .. import boxes as messagebox
 from ..theme import T
-from ..widgets import Btn, TitleBar, center_modal, label
+from ..widgets import Btn, TitleBar, center_modal, entry, label
 
 if TYPE_CHECKING:
     from ..app import App
@@ -34,8 +34,8 @@ class WebDavDialog(tk.Toplevel):
             r.pack(fill="x", pady=(0, 6))
             label(r, text, width=11, anchor="w").pack(side="left")
             self.vars[key] = tk.StringVar(value=s.get(key, ""))
-            tk.Entry(r, textvariable=self.vars[key], width=52, show="•" if key == "webdav_password" else "",
-                     **app._field(r)).pack(side="left", fill="x", expand=True)
+            entry(r, textvariable=self.vars[key], width=52,
+                  show="•" if key == "webdav_password" else "").pack(side="left", fill="x", expand=True)
         label(f, "The password is saved on this PC as plain text (data\\config.json). Use an app password if your\n"
                  "server has them (Nextcloud: Settings → Security), so you can take it back at any time.",
               muted=True, justify="left").pack(anchor="w", pady=(2, 0))

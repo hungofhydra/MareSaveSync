@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox
+from tkinter import filedialog
 from typing import TYPE_CHECKING
 
 from ...core import emulators
+from .. import boxes as messagebox
 from ..theme import MONO, T
-from ..widgets import Btn, label, window
+from ..widgets import Btn, entry, label, window
 
 if TYPE_CHECKING:
     from ..app import App
@@ -46,8 +47,7 @@ class EmulatorsDialog(tk.Toplevel):
             r = tk.Frame(form, bg=T["face"])
             r.pack(fill="x", pady=(0, 6))
             label(r, text, width=11, anchor="w").pack(side="left")
-            field = app._field(r, font=MONO) if var is self.args else app._field(r)
-            tk.Entry(r, textvariable=var, width=52, **field).pack(side="left", fill="x", expand=True)
+            entry(r, textvariable=var, width=52, font=MONO if var is self.args else None).pack(side="left", fill="x", expand=True)
             if browse:
                 Btn(r, "Browse…", browse).pack(side="left", padx=(6, 0))
         label(form, "{rom} is replaced by the game's ROM, e.g.   -L \"cores\\snes9x_libretro.dll\" \"{rom}\"\n"
