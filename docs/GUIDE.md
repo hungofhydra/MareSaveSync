@@ -375,6 +375,7 @@ source — that folder keeps the original “SaveSync” name so existing settin
 - This PC's settings (which folder each game uses here, sync baseline): `data\config.json`
 - Google sign-in: `data\token.json` (Settings → Sign out removes it)
 - Cached cover art: `data\art\`; backups: `data\backups\`; the list of save locations: `data\ludusavi.json`;
+  hashes of unchanged saves, so they aren't read again: `data\hashes.json` (safe to delete);
   fullscreen mode's sounds: `data\sounds\` (made by the app the first time each is played)
 - The log: `data\logs\MareSaveSync.log` (about the last 3 MB). **Help → Log…** shows it, with **Errors only**
   and **Copy for bug report**, which copies the app and Windows versions, the storage type and the end of the

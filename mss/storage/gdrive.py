@@ -4,7 +4,10 @@ from __future__ import annotations
 import io
 import json
 import os
+import random
+import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -17,6 +20,8 @@ from .common import (ART_JSON, ART_SUB, CONFIG_NAME, INFO_JSON, LEGACY_ART_DIR, 
                      SHARED_JSON, _group_playtime, _playtime_entry, _playtime_seen, _replace)
 
 FOLDER_MIME = "application/vnd.google-apps.folder"
+CHUNK = 32 * 1024 * 1024        # bigger files are downloaded in pieces, so several at once don't fill the memory
+TRIES = 6                       # when Google says there are too many requests: about 30 seconds in all
 SCOPES = ["https://www.googleapis.com/auth/drive.file"]   # only files this app creates
 
 
@@ -53,13 +58,14 @@ class DriveBackend:
     """
 
     kind = "gdrive"
+    workers = 6                                           # save files transferred at the same time
+    concurrent = frozenset({"upload", "download", "read_bytes"})      # safe to call side by side (see Locked)
 
     def __init__(self, client_config, token_path, interactive=True):
         try:
             from google.auth.exceptions import RefreshError
             from google.auth.transport.requests import Request
             from google.oauth2.credentials import Credentials
-            from google_auth_oauthlib.flow import InstalledAppFlow
             from googleapiclient.discovery import build
         except ImportError as ex:
             raise RuntimeError("Google libraries missing. Run:  pip install -r requirements.txt") from ex
@@ -80,6 +86,10 @@ class DriveBackend:
                 if not client_config:
                     raise RuntimeError("This copy of Mare Save Sync has no Google client ID built in. "
                                        "See README → Google sign-in setup.")
+                try:
+                    from google_auth_oauthlib.flow import InstalledAppFlow      # only needed to sign in
+                except ImportError as ex:
+                    raise RuntimeError("Google libraries missing. Run:  pip install -r requirements.txt") from ex
                 flow = InstalledAppFlow.from_client_config(client_config, SCOPES)
                 creds = flow.run_local_server(
                     port=0, prompt="select_account consent",
@@ -87,6 +97,10 @@ class DriveBackend:
             token_path.write_text(creds.to_json(), "utf-8")
 
         self.svc = build("drive", "v3", credentials=creds, cache_discovery=False)
+        self.creds = creds
+        self.lock = threading.RLock()             # for self.svc's own connection and the caches below
+        self._auth_lock = threading.Lock()
+        self._idle: list = []                     # connections for transfers, kept open for the next one
         self.root_id = self._find_root()
         self._games: dict[str, str] = {}          # every game folder, removed ones included
         self._removed: set[str] = set()
@@ -139,6 +153,57 @@ class DriveBackend:
             self.svc.files().update(fileId=old, body={"name": CLOUD_ROOT}).execute()
             return old
         return self._find_folder(CLOUD_ROOT, "root", create=True)
+
+    @contextmanager
+    def _connection(self):
+        """A connection of its own for one transfer: httplib2's can't be shared between threads."""
+        from google.auth.transport.requests import Request
+        from google_auth_httplib2 import AuthorizedHttp
+        from googleapiclient.http import build_http
+        with self._auth_lock:                     # one refresh, not one per transfer
+            if not self.creds.valid:
+                self.creds.refresh(Request())
+        try:
+            http = self._idle.pop()
+        except IndexError:
+            http = AuthorizedHttp(self.creds, http=build_http())
+        try:
+            yield http
+        except BaseException:
+            http.close()                          # it may be in the middle of something
+            raise
+        self._idle.append(http)
+
+    @staticmethod
+    def _send(request, http):
+        """Run an upload, waiting and trying again while Google says there are too many requests. Not after other
+        errors: the file may have been created all the same, and a second try would make a duplicate."""
+        from googleapiclient.errors import HttpError
+        for n in range(TRIES):
+            try:
+                return request.execute(http=http)
+            except HttpError as ex:
+                limited = ex.resp.status == 429 or (ex.resp.status == 403 and b"ateLimitExceeded" in ex.content)
+                if not limited or n == TRIES - 1:
+                    raise
+            time.sleep(2 ** n * (0.5 + random.random() / 2))
+
+    def _fetch(self, file_id, fh) -> None:
+        """Download a file into fh, on a connection of its own."""
+        from googleapiclient.errors import HttpError
+        from googleapiclient.http import MediaIoBaseDownload
+        with self._connection() as http:
+            request = self.svc.files().get_media(fileId=file_id)
+            request.http = http
+            dl = MediaIoBaseDownload(fh, request, chunksize=CHUNK)
+            done = False
+            while not done:
+                try:
+                    _, done = dl.next_chunk(num_retries=TRIES - 1)
+                except HttpError as ex:
+                    if ex.resp.status != 416:      # 416 = empty file
+                        raise
+                    done = True
 
     def _get_bytes(self, file_id) -> bytes:
         from googleapiclient.errors import HttpError
@@ -291,23 +356,31 @@ class DriveBackend:
         from googleapiclient.http import MediaIoBaseUpload
         size = os.path.getsize(src)
         props = {"ssFile": "1", "ssMtime": repr(float(mtime))}
-        ids = self._files.setdefault(name, {})
-        with open(src, "rb") as fh:
+        with self.lock:
+            ids, gid = self._files.setdefault(name, {}), self._gid(name)
+        with open(src, "rb") as fh, self._connection() as http:
             media = MediaIoBaseUpload(fh, mimetype="application/octet-stream",
                                       resumable=size > 5 * 1024 * 1024, chunksize=5 * 1024 * 1024)
             if rel in ids:
-                self.svc.files().update(fileId=ids[rel], body={"appProperties": props},
-                                        media_body=media, fields="id").execute()
+                self._send(self.svc.files().update(fileId=ids[rel], body={"appProperties": props},
+                                                   media_body=media, fields="id"), http)
             else:
-                ids[rel] = self.svc.files().create(
-                    body={"name": rel, "parents": [self._gid(name)], "appProperties": props},
-                    media_body=media, fields="id").execute()["id"]
+                ids[rel] = self._send(self.svc.files().create(
+                    body={"name": rel, "parents": [gid], "appProperties": props},
+                    media_body=media, fields="id"), http)["id"]
 
     def download(self, name, rel, dest):
         dest = Path(dest)
         tmp = dest.with_name(dest.name + TMP_SUFFIX)
-        tmp.write_bytes(self._get_bytes(self._fid(name, rel)))
-        _replace(tmp, dest)
+        with self.lock:
+            fid = self._fid(name, rel)
+        try:
+            with open(tmp, "wb") as fh:
+                self._fetch(fid, fh)
+            _replace(tmp, dest)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
 
     def delete(self, name, rel):
         fid = self._fid(name, rel)
@@ -315,7 +388,11 @@ class DriveBackend:
         self._files[name].pop(rel, None)
 
     def read_bytes(self, name, rel):
-        return self._get_bytes(self._fid(name, rel))
+        with self.lock:
+            fid = self._fid(name, rel)
+        buf = io.BytesIO()
+        self._fetch(fid, buf)
+        return buf.getvalue()
 
     def clear_saves(self, name):
         self.list_files(name)
