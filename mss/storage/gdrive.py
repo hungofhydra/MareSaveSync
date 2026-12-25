@@ -16,8 +16,8 @@ from ..core.scan import FileInfo
 from ..core.util import TMP_SUFFIX, safe_name
 from ..paths import APP_HOME, app_dir
 from . import oauth_client
-from .common import (ART_JSON, ART_SUB, CONFIG_NAME, INFO_JSON, LEGACY_ART_DIR, LEGACY_STATS_DIR, PLAYTIME_SUB,
-                     SHARED_JSON, _group_playtime, _playtime_entry, _playtime_seen, _replace)
+from .common import (ART_JSON, ART_SUB, CONFIG_NAME, HISTORY_SUB, INFO_JSON, LEGACY_ART_DIR, LEGACY_STATS_DIR,
+                     PLAYTIME_SUB, SHARED_JSON, _group_playtime, _playtime_entry, _playtime_seen, _replace)
 
 FOLDER_MIME = "application/vnd.google-apps.folder"
 CHUNK = 32 * 1024 * 1024        # bigger files are downloaded in pieces, so several at once don't fill the memory
@@ -53,6 +53,7 @@ class DriveBackend:
             info.json               game info (name, description, …)
             <relative/path.dat>     each save file; its name is its relative path
             art/                    art.json + the cover, banner and logo images
+            history/                snapshots the user wants on every PC (see core/history.py)
             playtime/<pc id>.json   this game's playtime on one PC (also in its appProperties, so all
                                     playtime is read with a single query)
     """
@@ -399,6 +400,37 @@ class DriveBackend:
         for fid in list(self._files.get(name, {}).values()):
             self.svc.files().update(fileId=fid, body={"trashed": True}).execute()
         self._files[name] = {}
+
+    # ------------------------------------------------- snapshots kept in the cloud
+    def _history(self, name) -> dict[str, dict]:
+        fid = self._sub(name, HISTORY_SUB)
+        items = self._list(f"'{fid}' in parents and trashed = false", "id,name,size") if fid else []
+        return {it["name"]: it for it in items}
+
+    def history_files(self, name) -> dict[str, int]:
+        return {n: int(it.get("size", 0)) for n, it in self._history(name).items()}
+
+    def upload_history(self, name, fname, src):
+        from googleapiclient.http import MediaFileUpload
+        media = MediaFileUpload(str(src), mimetype="application/zip", chunksize=5 * 1024 * 1024,
+                                resumable=os.path.getsize(src) > 5 * 1024 * 1024)
+        have = self._history(name).get(fname)
+        with self._connection() as http:
+            if have:
+                self._send(self.svc.files().update(fileId=have["id"], media_body=media, fields="id"), http)
+            else:
+                folder = self._sub(name, HISTORY_SUB, create=True)
+                self._send(self.svc.files().create(body={"name": fname, "parents": [folder]}, media_body=media,
+                                                   fields="id"), http)
+
+    def download_history(self, name, fname, dest):
+        with open(dest, "wb") as fh:
+            self._fetch(self._history(name)[fname]["id"], fh)
+
+    def delete_history(self, name, fname):
+        have = self._history(name).get(fname)
+        if have:
+            self.svc.files().update(fileId=have["id"], body={"trashed": True}).execute()
 
     # ------------------------------------------------------------ playtime
     def read_all_stats(self):

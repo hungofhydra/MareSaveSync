@@ -20,7 +20,7 @@ from ..paths import app_dir
 
 MANIFEST_URL = "https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml"
 INDEX_NAME = "ludusavi.json"
-INDEX_VERSION = 1
+INDEX_VERSION = 2
 REFRESH_EVERY = 7 * 86400
 
 _lock = threading.Lock()
@@ -39,7 +39,7 @@ def _windows(entry: dict) -> bool:
 
 def build_index(manifest: dict) -> dict:
     """The parts of the manifest this app uses. A game entry: {"f": [save path patterns], "s": [Steam ids],
-    "d": [install folder names], "r": 1 if it keeps saves in the registry}."""
+    "d": [install folder names], "r": [registry keys with saves]}."""
     games, aliases = {}, {}
     for name, e in manifest.items():
         e = e or {}
@@ -52,8 +52,8 @@ def build_index(manifest: dict) -> dict:
                  if _windows(v or {}) and ("save" in ((v or {}).get("tags") or ["save"]))
                  and p.startswith("<") and not p.startswith(("<root>", "<xdg", "<winDir>"))
                  and "/SystemAppData/wgs" not in p]
-        registry = any(_windows(v or {}) and "save" in ((v or {}).get("tags") or ["save"])
-                       for v in (e.get("registry") or {}).values())
+        registry = [k for k, v in (e.get("registry") or {}).items()
+                    if _windows(v or {}) and "save" in ((v or {}).get("tags") or ["save"])]
         if not files and not registry:
             continue
         g: dict = {"f": files}
@@ -63,7 +63,7 @@ def build_index(manifest: dict) -> dict:
         if e.get("installDir"):
             g["d"] = list(e["installDir"])
         if registry:
-            g["r"] = 1
+            g["r"] = registry
         games[name] = g
     return {"v": INDEX_VERSION, "games": games, "aliases": aliases}
 

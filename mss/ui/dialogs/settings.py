@@ -78,6 +78,13 @@ class SettingsDialog(tk.Toplevel):
         Btn(row, "Browse…", self._pick_root).pack(side="left", padx=(6, 0))
         Btn(row, "Use", self._use_folder).pack(side="left", padx=(6, 0))
 
+        w = group(left, "Storage: WebDAV")
+        row = tk.Frame(w, bg=T["face"])
+        row.pack(fill="x")
+        label(row, "✓ In use" if s.get("backend") == "webdav" else "Nextcloud, ownCloud, a NAS, …",
+              fg="#1d7a2e" if s.get("backend") == "webdav" else T["ink"]).pack(side="left")
+        Btn(row, "Set up…", self._use_webdav).pack(side="right")
+
         em = group(left, "Emulators")
         n = len(s.get("emulators", {}))
         row = tk.Frame(em, bg=T["face"])
@@ -335,6 +342,15 @@ class SettingsDialog(tk.Toplevel):
     def _use_google(self):
         self._apply(backend="gdrive")
         self.app.connect(interactive=True)
+
+    def _use_webdav(self):
+        from .webdav import WebDavDialog
+        got = WebDavDialog(self.app, self).result
+        if got:
+            self._apply(backend="webdav", **got)
+            self.app.connect()
+        elif self.winfo_exists():
+            self.grab_set()
 
     def _use_folder(self):
         if not Path(self.root.get()).is_dir():

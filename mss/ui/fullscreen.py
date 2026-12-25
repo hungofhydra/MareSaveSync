@@ -26,6 +26,7 @@ from ..core import mine
 from ..core.diff import EXCLUDED, SAME, emptied, emptied_warning
 from ..core.playtime import fmt_ago, fmt_play_long, fmt_play_short
 from ..info import format as info_format
+from ..storage import NAMES as STORAGE_NAMES
 from . import fs_sound, gamepad
 from .dialogs.conflict import ConflictDialog
 from .fs_themes import NAMES as THEME_NAMES
@@ -626,7 +627,7 @@ class FullscreenMixin:
         if bat:
             right = self._fs_draw_battery(right, y, *bat) - p(30)
         if self.backend is not None:
-            text, color = "☁  " + ("Google Drive" if self.backend.kind == "gdrive" else "Synced folder"), FS["sub"]
+            text, color = "☁  " + STORAGE_NAMES[self.backend.kind], FS["sub"]
         else:
             text, color = self._backend_desc, FS["dim"]
         c.create_text(right, y, text=text, fill=color, font=self._fs_font(18), anchor="e")
@@ -963,16 +964,19 @@ class FullscreenMixin:
                           font=self._fs_font(18), tags="prompt")
         y = c.bbox(t)[3] + p(30)
         f = self._fs_font(20, semi=True)
+        room = H - p(84) - p(24) - pad - y
+        step = max(p(40), min(p(74), room // len(pr["choices"])))      # closer together when there are many
+        h = step - min(p(12), step // 6)
         for i, (text, _value) in enumerate(pr["choices"]):
             focused = i == pr["focus"]
             tag = f"choice{i}"
-            self._fs_rrect(x + pad, y, x + cw - pad, y + p(62), p(12), tags=("prompt", tag), outline="",
+            self._fs_rrect(x + pad, y, x + cw - pad, y + h, p(12), tags=("prompt", tag), outline="",
                            fill=FS["focus"] if focused else FS["button"])
-            c.create_text(W // 2, y + p(31), text=text, font=f, tags=("prompt", tag),
+            c.create_text(W // 2, y + h // 2, text=text, font=f, tags=("prompt", tag),
                           fill=FS["focus_ink"] if focused else FS["ink"])
             c.tag_bind(tag, "<Button-1>", lambda e, i=i: pr["var"].set(i))
-            y += p(74)
-        bottom = y - p(12) + pad
+            y += step
+        bottom = y - (step - h) + pad
         card = self._fs_rrect(x, 0, x + cw, bottom, p(20), fill=FS["card"], outline=FS["line"], tags="prompt")
         c.tag_lower(card, first)
         c.move("prompt", 0, max(p(24), (H - p(84) - bottom) // 2))

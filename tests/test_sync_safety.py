@@ -163,7 +163,7 @@ class SyncSafety(unittest.TestCase):
             game = None
             mirror_var = SimpleNamespace(get=lambda: True)
             settings = SimpleNamespace(game=lambda g: gs, save=lambda: None)
-            log = note = _set_state = _after_sync = lambda self, *a, **k: None
+            log = note = _set_state = _after_sync = _remember_cfg = lambda self, *a, **k: None
 
             def run_bg(self, label, fn, done=None, failed=None):
                 done(fn())

@@ -7,6 +7,7 @@ from tkinter import ttk
 from typing import TYPE_CHECKING
 
 from ... import applog
+from ...storage import NAMES as STORAGE_NAMES
 from ..theme import MONO, T
 from ..widgets import Btn, check, label, open_in_explorer, window
 
@@ -84,7 +85,7 @@ class LogWindow(tk.Toplevel):
 
     def copy_report(self):
         a = self.app
-        storage = ("Google Drive" if a.backend.kind == "gdrive" else "Synced folder") if a.backend is not None \
+        storage = STORAGE_NAMES[a.backend.kind] if a.backend is not None \
             else f"not connected ({a.settings.data.get('backend') or 'not set up'})"
         report = applog.bug_report(storage, len(a.all_games))
         self.clipboard_clear()

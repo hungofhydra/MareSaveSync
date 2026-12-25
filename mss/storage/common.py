@@ -14,6 +14,7 @@ from ..core.util import TMP_SUFFIX
 CONFIG_NAME = "savesync.json"
 ART_SUB = "art"
 PLAYTIME_SUB = "playtime"
+HISTORY_SUB = "history"           # snapshots the user wants on every PC (core/history.py)
 ART_JSON = "art.json"
 INFO_JSON = "info.json"           # game info (name, description, …) in the game's folder
 SHARED_JSON = "shared-settings.json"   # settings kept for every PC (API keys), in the MareSaveSync folder itself

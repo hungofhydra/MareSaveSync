@@ -102,6 +102,24 @@ another PC shows up with the next save check. Changes save as you type.
 - If a change can't be written to the cloud (offline), a message says so; it stays on this PC and is sent again at
   the next save check (also after restarting the app), without being overwritten by the older copy in the cloud.
 
+## Save history
+
+A bad save, a slot overwritten by mistake, the wrong side kept in a conflict: go back to an earlier save with
+**Saves and notes → Save history…** (also in the Options menu; in fullscreen mode a game's page → ⋯ More → **Save history**).
+
+- **Snapshots:** each time a game closes, its whole save is zipped if it changed, also while offline. The last 10 of each
+  game are kept on this PC. Saves over 200 MB and saves with a file that can't be read are skipped (the log says so).
+  Switch it off with the box at the top of the window, or in fullscreen mode's ☰ → Settings.
+- **Backups:** what a sync or a restore replaced or deleted (see Safety nets) is in the same list. These have only those files.
+- **Restore…** shows what will change and asks first. A snapshot brings back the whole save, removing files that didn't
+  exist then; a backup puts back just its files. Excluded files are left alone. What you have now is backed up first
+  (_Before restoring_), so a restore can be undone the same way. Close the game first.
+- **After restoring** the saves are uploaded so your other PCs get them (with _Sync automatically_ off, press Sync up). If
+  another PC has uploaded newer saves meanwhile, you're asked which to keep.
+- **Take a snapshot now…** makes one by hand, with a name if you like. Those, named ones and **Always keep** are never cleaned up.
+- **Keep in the cloud** puts one in the game's cloud folder (`history/`), where every PC can restore it. They take up space in
+  your storage until you delete them here.
+
 ## Commands before and after a game
 
 For things like switching the audio device or display mode, closing an overlay or starting a helper. Game tab →
@@ -253,7 +271,8 @@ release workflow run `build.py`.
 
 ### Releases
 
-Every push to `main`/`master` builds the app on GitHub Actions (`.github/workflows/release.yml`) and publishes a
+Every push to `main`/`master` runs the tests and, if they pass, builds the app on GitHub Actions
+(`.github/workflows/release.yml`) and publishes a
 release `v<major>.<minor>.<patch>` with `MareSaveSync-…-windows.zip` — unzip it anywhere and run
 `MareSaveSync\MareSaveSync.exe`. `VERSION` in `mss/__init__.py` is the major.minor (e.g. `3.1`); the patch is one
 more than the highest existing `v3.1.*` release (`python build.py --release`), so the first release after changing
@@ -283,11 +302,12 @@ mss/
   discord.py            the Discord status (Rich Presence over Discord's local pipe)
   buildenv.py           values built in from .env (Google and Discord client IDs)
   core/                 no GUI: scan.py, excludes.py, diff.py, sync.py, compare.py, playtime.py, settings.py,
+                        history.py (snapshots and restoring), registry.py (saves in the Windows registry),
                         folders.py, savepaths.py (paths that work on every PC), detect.py (finding save folders),
                         installs.py (where Steam / Epic / GOG installed a game, and its .exe),
                         emulators.py (emulator presets and launch arguments), commands.py (a game's commands
                         before and after it), mine.py (your status, tags and notes), keys.py (API keys in the cloud)
-  storage/              cloud backends: folder.py, gdrive.py (+ oauth_client.py, the Google client), common.py
+  storage/              cloud backends: folder.py, webdav.py, gdrive.py (+ oauth_client.py, the Google client), common.py
   providers/            online services: sgdb.py (SteamGridDB API), igdb.py (IGDB API), steam.py (Steam store details),
                         wikipedia.py, ludusavi.py (Ludusavi's list of save locations)
   art/                  cover art: sources.py (registry), images.py (local cache)
@@ -295,6 +315,7 @@ mss/
   ui/
     app.py              main window, built from mixins:
     library.py  details.py  play.py  sync.py  artwork.py  info.py (About tab)  savefind.py (finding save folders)
+    history.py          snapshots after playing, restoring;  dialogs/history_window.py  the Save history window
     mine.py             the My notes tab, saving it, the library's Show box;  keysync.py  Sync up / down of the keys
     update.py           the Update button, Help → Check for updates…
     fullscreen.py       fullscreen mode (controller UI); gamepad.py reads the Xbox controller (XInput) and
@@ -312,6 +333,11 @@ mss/
   permission, so it can only see files it created, not the rest of your Drive.
 - **A synced folder** — e.g. your Google Drive for desktop folder `G:\My Drive`. No sign-in setup needed;
   wait for the Drive client to finish syncing before you Sync down on another PC.
+- **WebDAV** — Nextcloud, ownCloud, many NAS boxes: Settings → Storage: WebDAV → **Set up…**. For Nextcloud the address is
+  `https://<server>/remote.php/dav/files/<user name>`. The password is kept as plain text in `data\config.json`, so use
+  an app password if the server has them. The files are laid out as in a synced folder, so one PC can use WebDAV and
+  another the server's own sync client. WebDAV has no checksums: `hashes.json` in each game's folder holds them, and a file
+  that something else changed is downloaded once to compare it.
 
 ## Using it
 
@@ -325,8 +351,12 @@ mss/
 - **Finding save folders automatically** uses [Ludusavi's list of save locations](https://github.com/mtkennerly/ludusavi-manifest)
   (over 20,000 PC games, from PCGamingWiki). It's downloaded the first time it's needed (about 18 MB, once) and checked
   for updates once a week. The game is matched by its Steam id, else its name; games kept in the install folder
-  are found through the game's .exe or your Steam libraries. Saves in the Windows registry, Steam Cloud's own
-  folder and Xbox app containers aren't synced. To look again later: Saves tab → _Choose… → Find automatically_.
+  are found through the game's .exe or your Steam libraries. Saves in Steam Cloud's own folder and Xbox app containers
+  aren't synced. To look again later: Saves tab → _Choose… → Find automatically_.
+- **Saves in the Windows registry** (many Unity games) are found the same way: _Choose… → Find automatically_ offers them,
+  alone or together with a save folder. Everything under the game's key is synced, which can include settings such as the
+  screen resolution. They're compared, backed up and restored as one file, `registry.json`. Only a game's own keys under
+  `HKEY_CURRENT_USER\Software` are used, and the app never deletes the key itself. PCs with an older version leave them alone.
 - **Every other PC finds the folder by itself.** When a save folder is under your user folder, AppData, Documents
   or ProgramData, where it is gets stored with the game in the cloud (e.g.
   `<home>/AppData/LocalLow/Team Cherry/Hollow Knight`), and other PCs use the same place in their own user folder:
@@ -356,6 +386,7 @@ mss/
 
 ## Safety nets
 
+- All of these are in the game's **Save history**, to restore from there.
 - Before every Sync down, local files that will be replaced or deleted are zipped to
   `data\backups\<game>\` next to the exe (last 20 kept).
 - Before Sync up deletes files from the cloud, or replaces ones changed on another PC, the cloud's copies are zipped
@@ -373,6 +404,7 @@ Local files are in the `data` folder next to `MareSaveSync.exe` (or `%APPDATA%\S
 source — that folder keeps the original “SaveSync” name so existing settings carry over after the rename).
 
 - This PC's settings (which folder each game uses here, sync baseline): `data\config.json`
+- Registry saves, as the file that's synced: `data\registry\`
 - Google sign-in: `data\token.json` (Settings → Sign out removes it)
 - Cached cover art: `data\art\`; backups: `data\backups\`; the list of save locations: `data\ludusavi.json`;
   hashes of unchanged saves, so they aren't read again: `data\hashes.json` (safe to delete);
@@ -384,7 +416,7 @@ source — that folder keeps the original “SaveSync” name so existing settin
   updated when you start the moved app; turn it off before deleting the folder.
 - In the cloud, everything about a game is in its own folder `My Drive/MareSaveSync/<game>/`:
   the save files, `savesync.json` (exclusions, extra save folders, where the save folders are), `info.json` (name, description, …), `art/` (artwork choice +
-  images) and `playtime/` (one file per PC, with its total and its seconds per day for the last 400 days).
+  images), `history/` (snapshots you chose to keep in the cloud) and `playtime/` (one file per PC, with its total and its seconds per day for the last 400 days).
   **Remove from library** only hides the folder; add the game again with the same name and its saves,
   playtime, artwork and exclusions come back. Tick **Purge all data** in that dialog to delete the whole
   folder instead (on Google Drive it goes to the trash, so it can still be restored from there).

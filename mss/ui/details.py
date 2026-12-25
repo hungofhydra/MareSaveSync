@@ -137,7 +137,9 @@ class DetailsMixin:
         self.up_btn = Btn(ft, "▲ Sync up", lambda: self.sync("up"))
         self.up_btn.pack(side="left", padx=(4, 0))
         self.excl_btn = Btn(ft, "Exclusions…", self._toggle_exclusions)
-        self.excl_btn.pack(side="left", padx=(4, 14))
+        self.excl_btn.pack(side="left", padx=(4, 0))
+        self.hist_btn = Btn(ft, "Save history…", lambda: self.open_history(self.game))
+        self.hist_btn.pack(side="left", padx=(4, 14))
         self.mirror_var = tk.BooleanVar(value=self.settings.data.get("mirror_deletes", True))
         check(ft, "Mirror deletions", self.mirror_var, self._save_mirror).pack(side="left")
         self.show_same = tk.BooleanVar(value=True)
@@ -308,6 +310,7 @@ class DetailsMixin:
         m = menu(self)
         m.add_command(label="Set game executable…", command=lambda: self.pick_exe(g))
         m.add_command(label="Choose save folder…", command=lambda: self._choose_folder_of(g))
+        m.add_command(label="Save history…", command=lambda: self.open_history(g))
         m.add_command(label="Game info & artwork…", command=lambda: MetadataDialog(self, g))
         m.add_command(label="Reload artwork", command=lambda: self.art_q.put((g, True)))
         m.add_command(label="Reload game info", command=lambda: self.reload_info(g))
@@ -469,7 +472,7 @@ class DetailsMixin:
             w.destroy()
         self.folder_btns = []
         roots = self._roots(self.game, self.cfg)
-        main = "Save file on this PC:" if folders.file_name(self.cfg, folders.MAIN) else "Save folder on this PC:"
+        main = "Saves on this PC:" if folders.registry_keys(self.cfg, folders.MAIN) else "Save file on this PC:" if folders.file_name(self.cfg, folders.MAIN) else "Save folder on this PC:"
         rows = [(folders.MAIN, main, roots.get(folders.MAIN))]
         rows += [(x["id"], f"{x.get('name') or x['id']}:", roots.get(x["id"]))
                  for x in folders.extra_folders(self.cfg)]
@@ -481,7 +484,10 @@ class DetailsMixin:
             text = (p if folders.root_exists(p) else f"{p}   ({kind} not found — Sync down will create it)" if p
                     else "Not set on this PC — Choose… → Find automatically, or pick the folder yourself" if not fid
                     else "Not set on this PC — its files aren't synced here")
-            if folders.is_file_root(p) and Path(p).name != p.cloud_name:
+            made_up = folders.is_file_root(p) and p.made_up
+            if made_up:
+                text = "Windows registry:  " + ",  ".join(p.keys)
+            elif folders.is_file_root(p) and Path(p).name != p.cloud_name:
                 text += f"   (in the cloud as {p.cloud_name})"
             tk.Label(r, text=text, bg=T["field"], fg=T["ink"], font=UI, relief="sunken", bd=2, anchor="w",
                      padx=4).pack(side="left", fill="x", expand=True, padx=6, ipady=1)
@@ -490,7 +496,7 @@ class DetailsMixin:
             choose.pack(side="left")
             opn = Btn(r, "Open", lambda p=p: open_in_explorer(Path(p)))
             opn.pack(side="left", padx=(4, 0))
-            self.folder_btns += [(choose, True), (opn, bool(p))]
+            self.folder_btns += [(choose, not (made_up and fid)), (opn, bool(p) and not made_up)]
             if fid:
                 rm = Btn(r, "Remove", lambda fid=fid, name=name.rstrip(":"): self.remove_folder(fid, name),
                          kind="danger")
@@ -526,7 +532,7 @@ class DetailsMixin:
     def _ask_folder(self, fid, title):
         cur = self._roots(self.game, self.cfg).get(fid)
         if folders.is_file_root(cur):
-            cur = str(Path(cur).parent)
+            cur = None if cur.made_up else str(Path(cur).parent)
         return filedialog.askdirectory(parent=self, title=title,
                                        initialdir=cur if cur and Path(cur).is_dir() else str(Path.home()))
 
@@ -536,10 +542,11 @@ class DetailsMixin:
             self._as_folder(fid, lambda: self._set_local_path(d, fid))
 
     def type_folder(self, fid=folders.MAIN):
+        cur = self._roots(self.game, self.cfg).get(fid)
         d = simpledialog.askstring(
             "Save folder", "Full path of the save folder on this PC, e.g.\n"
             r"%USERPROFILE%\AppData\LocalLow\Studio\Game", parent=self,
-            initialvalue=self._roots(self.game, self.cfg).get(fid) or "")
+            initialvalue="" if not cur or folders.is_file_root(cur) and cur.made_up else cur)
         if d and d.strip():
             p = os.path.expanduser(os.path.expandvars(d.strip().strip('"')))
             self._as_folder(fid, lambda: self._set_local_path(p, fid))
@@ -552,7 +559,7 @@ class DetailsMixin:
                                        initialdir=str(Path(cur).parent) if cur else str(Path.home()))
         if not p:
             return
-        name = folders.file_name(cfg, fid)
+        name = None if folders.registry_keys(cfg, fid) else folders.file_name(cfg, fid)
         if name:                                   # already a single file: just where it is on this PC
             self._set_local_path(p, fid)
             return
@@ -717,6 +724,7 @@ class DetailsMixin:
 
     def _apply_scan(self, game, res):
         self._remember_mine(game, res[0].get("mine"))
+        self._remember_cfg(game, res[0])
         if game != self.game:
             return
         self.cfg, self.local_scan, self.cloud_scan = res
@@ -806,7 +814,8 @@ class DetailsMixin:
             if ext:
                 m.add_command(label=f"Exclude all *{ext} files",
                               command=lambda: self.add_excludes(["*" + escape_pattern(ext)]))
-        if e.local:
+        root = folders.folder_root(self._roots(self.game, self.cfg), e.path)
+        if e.local and not (folders.is_file_root(root) and root.made_up):
             m.add_separator()
             m.add_command(label="Show in folder",
                           command=lambda: open_in_explorer(folders.local_file(self._roots(self.game, self.cfg),

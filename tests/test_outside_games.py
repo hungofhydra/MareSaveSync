@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from mss import launcher                                                # noqa: E402
 from mss.core.diff import compute_diff                                  # noqa: E402
 from mss.core.scan import FileInfo                                      # noqa: E402
+from mss.ui.history import HistoryMixin                                 # noqa: E402
 from mss.ui.play import PlayMixin                                       # noqa: E402
 
 G = "Game"
@@ -25,14 +26,14 @@ def files(**md5s):
     return {f"{name}.sav": FileInfo(f"{name}.sav", 1, md5, 0) for name, md5 in md5s.items()}
 
 
-class App(PlayMixin):
+class App(HistoryMixin, PlayMixin):
     game = None
     all_games = [G]
     mirror_var = SimpleNamespace(get=lambda: True)
 
     def __init__(self, exe, base, local, cloud, **gs):
         self.gs = {"exe": exe, "local_path": "x", "base": {f"{k}.sav": v for k, v in base.items()}, **gs}
-        self.settings = SimpleNamespace(data={"games": {G: self.gs}}, game=lambda g: self.gs, save=lambda: None)
+        self.settings = SimpleNamespace(data={"games": {G: self.gs}, "snapshots": False}, game=lambda g: self.gs, save=lambda: None)
         self.local, self.cloud = files(**local), files(**cloud)
         self.backend, self.sessions, self.q = object(), {}, queue.Queue()
         self.told, self.states, self.synced = [], [], []
@@ -54,6 +55,9 @@ class App(PlayMixin):
 
     def _do_sync(self, g, roots, plan):
         self.synced.append(plan.direction)
+
+    def _local_path(self, g):
+        return self.gs["local_path"]
 
     def run_bg(self, label, fn, done=None, failed=None):
         try:
@@ -150,6 +154,18 @@ class OutsideGames(unittest.TestCase):
         app._scan = mock.Mock(side_effect=OSError("offline"))
         app._catch_up(G)                                                        # no message either
         self.assertEqual(app.synced, [])
+
+    def test_snapshot_first_and_a_failed_one_doesnt_stop_the_sync(self):
+        app = self.app(dict(a="1"), dict(a="2"), dict(a="1"))
+        app.settings.data["snapshots"] = True
+        app._known_cfg = lambda g: {}
+        order = []
+        app._do_sync = lambda *a: order.append("sync")
+        with mock.patch("mss.core.history.snapshot", side_effect=lambda *a, **k: order.append("snapshot")):
+            app._catch_up(G)
+        with mock.patch("mss.core.history.snapshot", side_effect=OSError("disk full")):
+            app._catch_up(G)
+        self.assertEqual(order, ["snapshot", "sync", "sync"])
 
 
 if __name__ == "__main__":

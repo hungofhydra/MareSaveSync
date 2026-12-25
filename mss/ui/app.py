@@ -11,7 +11,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 from .. import APP_TITLE, applog, instance, storage, updater
-from ..core import folders, scan
+from ..core import folders, registry, scan
 from ..core.diff import UNREADABLE, auto_direction, compute_diff
 from ..core.playtime import aggregate_stats
 from ..core.settings import Settings
@@ -21,6 +21,7 @@ from ..paths import ASSETS, PortableError, app_dir
 from .artwork import ArtworkMixin
 from .details import DetailsMixin
 from .fullscreen import FullscreenMixin
+from .history import HistoryMixin
 from .dialogs.settings import SettingsDialog
 from .info import InfoMixin
 from .keysync import KeySyncMixin
@@ -50,7 +51,7 @@ RECONNECT_MS = 60 * 1000     # while offline, how often to try the cloud again
 
 class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, MineMixin, PlayMixin, SyncMixin,
           SaveFindMixin, FullscreenMixin, FsKeyboardMixin, FsAddMixin, FsStatsMixin, FsSettingsMixin, FsThemesMixin,
-          TrayMixin, UpdateMixin, tk.Tk):
+          HistoryMixin, TrayMixin, UpdateMixin, tk.Tk):
     def __init__(self, start_minimized=False, start_fullscreen=False):
         super().__init__()
         self.title(APP_TITLE)
@@ -485,15 +486,21 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
 
     def _roots(self, g, cfg) -> dict:
         """{folder id: path on this PC or None} of every save folder of the game (see core/folders.py)."""
-        return folders.local_roots(self.settings.data.get("games", {}).get(g, {}), cfg)
+        roots = folders.local_roots(self.settings.data.get("games", {}).get(g, {}), cfg)
+        if registry.WIN:
+            roots.update({fid: registry.RegRoot(g, fid, keys) for fid in roots
+                          if (keys := folders.registry_keys(cfg, fid))})
+        return roots
 
     def _diff(self, g, cfg, local, cloud):
         gs = self.settings.data.get("games", {}).get(g, {})
-        stray = folders.stray_in_file_roots(cloud, self._roots(g, cfg))
+        roots = self._roots(g, cfg)
+        stray = folders.stray_in_file_roots(cloud, roots)
         if stray:
             cloud = {r: f for r, f in cloud.items() if r not in stray}
         return compute_diff(local, cloud, cfg.get("excludes", []), gs.get("base", {}),
-                            folders.unset_prefixes(gs, cfg))
+                            {p: name for p, name in folders.unset_prefixes(gs, cfg).items()
+                             if not roots.get(p[1:-1])})
 
     def _save_mirror(self):
         self.settings.data["mirror_deletes"] = self.mirror_var.get()
@@ -548,7 +555,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         """interactive: may open Google sign-in in the browser. announce: tell the user if there's no internet
         (otherwise being offline only shows in the status bar, and it's tried again every minute)."""
         s = self.settings.data
-        if s.get("backend") not in ("gdrive", "folder"):
+        if s.get("backend") not in storage.NAMES:
             self.open_settings(first_run=True)
             return
         self.signin_btn.pack_forget()
@@ -557,6 +564,8 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
             if s["backend"] == "gdrive":
                 b = storage.DriveBackend(storage.find_client_config(), app_dir() / "token.json",
                                           interactive=interactive)
+            elif s["backend"] == "webdav":
+                b = storage.DavBackend(s.get("webdav_url", ""), s.get("webdav_user", ""), s.get("webdav_password", ""))
             else:
                 b = storage.FolderBackend(s.get("folder_root", ""))
             b = storage.Locked(b)

@@ -14,6 +14,7 @@ from ..core import mine
 from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE
 from ..core.playtime import fmt_play_long
 from ..core.util import escape_pattern, fmt_time, human_size
+from ..storage import NAMES as STORAGE_NAMES
 from .fs_themes import ART_FITS
 from .fs_themes import NAMES as THEME_NAMES
 from .fullscreen import FS
@@ -58,6 +59,8 @@ class FsSettingsMixin:
                  on(d.get("discord_presence", True)) if self.discord.available else "Not available in this build",
                  self._fs_toggle_discord if self.discord.available else None),
                 ("Mirror deletions when syncing", on(self.mirror_var.get()), self._fs_toggle_mirror),
+                ("Keep a snapshot of the saves after each session", on(d.get("snapshots", True)),
+                 self._fs_toggle("snapshots", True)),
                 ("Check for updates automatically", on(d.get("check_updates", True)),
                  self._fs_toggle("check_updates", True)),
                 ("Check for updates now", updater.current_text(), self.check_updates_now),
@@ -71,8 +74,7 @@ class FsSettingsMixin:
                 ("This PC's name", d.get("device_name") or "—", self._fs_edit_name)]
         n = len(d.get("emulators", {}))
         rows.append(("Emulators", f"{n} set up" if n else "None", None))
-        storage = ("Google Drive" if self.backend.kind == "gdrive" else "Synced folder") if self.backend else \
-            "Not connected"
+        storage = STORAGE_NAMES[self.backend.kind] if self.backend else "Not connected"
         rows.append(("Storage", storage, None))
         return rows
 
@@ -212,7 +214,7 @@ class FsSettingsMixin:
         gs = self.settings.data["games"].get(g, {})
         auto = gs.get("auto_sync", True)
         mi = self.mine(g)
-        choices = [("About this game", "about"), ("Show save files", "files"),
+        choices = [("About this game", "about"), ("Show save files", "files"), ("Save history", "history"),
                    (f"Status: {mine.status_name(mi) or 'none'}", "status"),
                    (f"Tags: {_short(mine.tags_text(mi))}", "tags"),
                    (f"My notes: {_short(mi.get('notes', '').replace(chr(10), ' '), 28)}", "notes"),
@@ -229,6 +231,8 @@ class FsSettingsMixin:
             self._fs_about(g)
         elif pick == "files":
             self.fs_open_files(g)
+        elif pick == "history":
+            self.fs_history(g)
         elif pick == "status":
             choices = [(name, key) for key, name in mine.STATUSES.items()] + [("No status", ""), ("Cancel", None)]
             new = self._fs_ask(f"Status — {g}", "", choices, cancel=None)
