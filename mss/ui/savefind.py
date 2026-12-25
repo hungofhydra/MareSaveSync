@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from ..core import detect, folders, savepaths
+from ..core import detect, folders, registry, savepaths
 from ..core.playtime import fmt_ago
 from ..providers import ludusavi
 
@@ -25,6 +25,9 @@ class SaveFindMixin:
         wheres = {folders.MAIN: cfg.get("where"), **{f["id"]: f.get("where") for f in folders.extra_folders(cfg)}}
         out: dict = {}
         for fid, t in wheres.items():
+            if fid == folders.MAIN and registry.WIN and folders.registry_keys(cfg, fid) and not self._local_path(g):
+                out[fid] = roots[fid]           # the registry is in the same place on every PC
+                continue
             p = None if roots.get(fid) else savepaths.expand(t)
             if p and not any(r and folders.overlaps(r, p) for r in [*roots.values(), *out.values()]):
                 out[fid] = p
@@ -36,7 +39,7 @@ class SaveFindMixin:
         replace=False only fills in folders that have none yet. True if cfg changed."""
         changed = False
         for fid, p in paths.items():
-            t = p and savepaths.portable(p)
+            t = p and not getattr(p, "made_up", False) and savepaths.portable(p)
             holder = cfg if fid == folders.MAIN else next(
                 (f for f in cfg.get("folders", []) if f.get("id") == fid), None)
             if t and holder is not None and holder.get("where") != t and (replace or not holder.get("where")):
@@ -55,7 +58,8 @@ class SaveFindMixin:
                 paths[fid] = p
             else:
                 continue
-            self.note(f"{g}: save folder found — {p}")
+            self.note(f"{g}: saves found in the registry" if getattr(p, "made_up", False)
+                      else f"{g}: save folder found — {p}")
         self.settings.save()
         self._layout_grid()
         if self.game == g:
@@ -78,19 +82,28 @@ class SaveFindMixin:
             cfg = self.backend.get_game_config(g)
             shared = self._shared_folders(g, cfg)
             if folders.MAIN in shared and not explicit:
-                return cfg, shared, None, []
+                return cfg, shared, None, [], []
             idx = ludusavi.load(self.log_ts)
             hit = ludusavi.find(idx, names, steam) if idx else None
-            return cfg, shared, hit, detect.find_folders(hit[1], exe) if hit else []
+            found = detect.find_folders(hit[1], exe) if hit else []
+            keys = [k for k in hit[1].get("r") or [] if registry.allowed(k)] if hit and registry.WIN else []
+            if keys and any(folders.registry_keys(cfg, f) for f in self._roots(g, cfg)):
+                keys = []                       # already synced
+            if keys and not registry.read(keys)[0] and any(f.exists for f in found):
+                keys = []                       # nothing there: the game doesn't use them on this PC
+            return cfg, shared, hit, found, keys
 
         def done(r):
-            cfg, shared, hit, found = r
+            cfg, shared, hit, found, keys = r
             if not explicit:
                 if shared:
                     self._adopt_folders(g, shared)
                 if self._local_path(g):
                     then(True)
                     return
+            if keys and not any(f.exists for f in found) and (not found or registry.read(keys)[0]):
+                self._offer_registry(g, hit, keys, then)
+                return
             if not found:
                 if explicit:
                     self.tell("Find save folder", self._not_found_text(g, hit))
@@ -99,7 +112,7 @@ class SaveFindMixin:
             main = found[0]
             extras = [f for f in found[1:] if f.exists] if main.exists and not folders.extra_folders(cfg) else []
             cur = self._local_path(g)
-            if cur and os.path.normcase(cur) == os.path.normcase(main.path) and not extras:
+            if cur and os.path.normcase(cur) == os.path.normcase(main.path) and not extras and not keys:
                 self.tell("Find save folder", f"{g} already uses the save folder that was found:\n\n{cur}")
                 then(True)
                 return
@@ -110,22 +123,48 @@ class SaveFindMixin:
                           f"{other}", "warning")
                 then(False)
                 return
-            if not self.confirm("Save folder", self._found_text(g, hit, main, extras, cur)):
+            if not self.confirm("Save folder", self._found_text(g, hit, main, extras, cur, keys)):
                 self.settings.game(g)["find_declined"] = True     # Play doesn't ask again
                 self.settings.save()
                 then(False)
                 return
-            self._use_found(g, main, extras, then)
+            self._use_found(g, main, extras, then, keys)
 
         def failed(ex):
             self.log(f"{g}: looking for save folders failed: {ex}")
             then(False)
         self.run_bg("Looking for save folders", work, done, failed=failed)
 
+    def _offer_registry(self, g, hit, keys, then):
+        """A game that only keeps its saves in the registry: that becomes its save location."""
+        cur = self._local_path(g)
+        if not self.confirm("Save location", f"{g} keeps its saves in the Windows registry:\n\n" + "\n".join(
+                f"   {k}" for k in keys) + (f"\n\nThe save folder now is {cur}" if cur else "") +
+                f"\n\nSync them{' instead' if cur else ''}? Everything under " + ("these keys" if len(keys) > 1 else
+                "this key") + " is synced, which can include settings such as the screen resolution.\n"
+                f"(From Ludusavi's list of save locations: “{hit[0]}”.)"):
+            self.settings.game(g)["find_declined"] = True
+            self.settings.save()
+            then(False)
+            return
+        root = registry.RegRoot(g, folders.MAIN, keys)
+
+        def work():
+            cfg = self.backend.get_game_config(g)
+            folders.set_file_name(cfg, folders.MAIN, root.cloud_name)
+            cfg["registry"] = keys
+            cfg.pop("where", None)
+            self.backend.set_game_config(g, cfg)
+
+        def failed(ex):
+            self.tell("Save location", f"Couldn't save the save location of {g}:\n{ex}", "error")
+            then(False)
+        self.run_bg("Saving the save location", work, lambda _: self._folders_set(g, root, {}, then), failed=failed)
+
     @staticmethod
     def _not_found_text(g, hit):
         if hit and hit[1].get("r") and not hit[1].get("f"):
-            return (f"{g} keeps its saves in the Windows registry, which can't be synced.")
+            return (f"{g} keeps its saves in a part of the Windows registry that can't be synced.")
         if hit:
             return (f"No save folder of {g} was found on this PC (looked it up as “{hit[0]}”).\n\n"
                     "If the game has never been played here, play it once, or choose the folder yourself.")
@@ -133,7 +172,7 @@ class SaveFindMixin:
                 "Choose it yourself.")
 
     @staticmethod
-    def _found_text(g, hit, main, extras, cur):
+    def _found_text(g, hit, main, extras, cur, keys=()):
         def where(f):
             return f"   {f.path}\n   ({f.files} file{'s' if f.files != 1 else ''}, last changed {fmt_ago(f.newest)})"
         if main.exists:
@@ -142,17 +181,18 @@ class SaveFindMixin:
             lines = [f"{g} hasn't saved anything on this PC yet. Its saves go in:", "", f"   {main.path}"]
         if extras:
             lines += ["", "and in:"] + [where(f) for f in extras]
-        if hit[1].get("r"):
-            lines += ["", "It also keeps some saves in the Windows registry, which isn't synced."]
+        if keys:
+            lines += ["", "and in the Windows registry (which can include settings, such as the screen resolution):"]
+            lines += [f"   {k}" for k in keys]
         if cur:
             lines += ["", f"The save folder now is {cur}"]
-        ask = "these folders" if extras else "this folder"
+        ask = "these places" if keys else "these folders" if extras else "this folder"
         lines += ["", f"Use {ask}{' instead' if cur else ''}?"
                   + ("" if main.exists else " Sync down puts your saves there.")]
         lines += [f"(From Ludusavi's list of save locations: “{hit[0]}”.)"]
         return "\n".join(lines)
 
-    def _use_found(self, g, main, extras, then):
+    def _use_found(self, g, main, extras, then, keys=()):
         def work():
             cfg = self.backend.get_game_config(g)
             ids = {}
@@ -160,31 +200,38 @@ class SaveFindMixin:
                 fid = folders.new_id(cfg)
                 cfg["folders"] = folders.extra_folders(cfg) + [{"id": fid, "name": self._folder_name(f.path, cfg)}]
                 ids[fid] = f.path
+            if folders.registry_keys(cfg, folders.MAIN):
+                folders.set_file_name(cfg, folders.MAIN, None)      # it was the registry until now
+            if keys:
+                fid = folders.new_id(cfg)
+                cfg["folders"] = folders.extra_folders(cfg) + [
+                    {"id": fid, "name": "Windows registry", "file": registry.FILE_NAME, "registry": list(keys)}]
             self._share_where(cfg, {folders.MAIN: main.path, **ids})
             self.backend.set_game_config(g, cfg)
             return ids
 
-        def done(ids):
-            gs = self.settings.game(g)
-            if gs.get("local_path") != main.path:
-                gs["base"] = {}                 # new folder → forget the previous sync baseline
-            gs["local_path"] = main.path
-            gs.setdefault("folders", {}).update(ids)
-            gs.pop("find_declined", None)
-            self.settings.save()
-            for p in [main.path, *ids.values()]:
-                self.log(f"{g}: save folder on this PC set to {p}")
-            self.note(f"{g}: save folder set")
-            self._layout_grid()
-            if self.game == g:
-                self._render_header()
-                self.when_idle(self.refresh_diff)
-            then(True)
-
         def failed(ex):
             self.tell("Save folder", f"Couldn't save the save folders of {g}:\n{ex}", "error")
             then(False)
-        self.run_bg("Saving save folders", work, done, failed=failed)
+        self.run_bg("Saving save folders", work, lambda ids: self._folders_set(g, main.path, ids, then), failed=failed)
+
+    def _folders_set(self, g, main, ids, then):
+        """The cloud knows the game's save folders: use them on this PC too."""
+        gs = self.settings.game(g)
+        if gs.get("local_path") != main:
+            gs["base"] = {}                     # new folder → forget the previous sync baseline
+        gs["local_path"] = main
+        gs.setdefault("folders", {}).update(ids)
+        gs.pop("find_declined", None)
+        self.settings.save()
+        for p in [main, *ids.values()]:
+            self.log(f"{g}: save folder on this PC set to {p}")
+        self.note(f"{g}: save folder set")
+        self._layout_grid()
+        if self.game == g:
+            self._render_header()
+            self.when_idle(self.refresh_diff)
+        then(True)
 
     @staticmethod
     def _folder_name(path, cfg):

@@ -11,7 +11,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 from .. import APP_TITLE, applog, instance, storage, updater
-from ..core import folders, scan
+from ..core import folders, registry, scan
 from ..core.diff import UNREADABLE, auto_direction, compute_diff
 from ..core.playtime import aggregate_stats
 from ..core.settings import Settings
@@ -486,15 +486,21 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
 
     def _roots(self, g, cfg) -> dict:
         """{folder id: path on this PC or None} of every save folder of the game (see core/folders.py)."""
-        return folders.local_roots(self.settings.data.get("games", {}).get(g, {}), cfg)
+        roots = folders.local_roots(self.settings.data.get("games", {}).get(g, {}), cfg)
+        if registry.WIN:
+            roots.update({fid: registry.RegRoot(g, fid, keys) for fid in roots
+                          if (keys := folders.registry_keys(cfg, fid))})
+        return roots
 
     def _diff(self, g, cfg, local, cloud):
         gs = self.settings.data.get("games", {}).get(g, {})
-        stray = folders.stray_in_file_roots(cloud, self._roots(g, cfg))
+        roots = self._roots(g, cfg)
+        stray = folders.stray_in_file_roots(cloud, roots)
         if stray:
             cloud = {r: f for r, f in cloud.items() if r not in stray}
         return compute_diff(local, cloud, cfg.get("excludes", []), gs.get("base", {}),
-                            folders.unset_prefixes(gs, cfg))
+                            {p: name for p, name in folders.unset_prefixes(gs, cfg).items()
+                             if not roots.get(p[1:-1])})
 
     def _save_mirror(self):
         self.settings.data["mirror_deletes"] = self.mirror_var.get()

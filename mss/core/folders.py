@@ -53,11 +53,18 @@ def file_name(cfg, fid) -> str | None:
 def set_file_name(cfg, fid, name) -> None:
     """Make a save location a single file (its cloud name), or a folder again (name None)."""
     holder = cfg if fid == MAIN else next(f for f in extra_folders(cfg) if f["id"] == fid)
+    holder.pop("registry", None)
     key = "main_file" if fid == MAIN else "file"
     if name:
         holder[key] = name
     else:
         holder.pop(key, None)
+
+
+def registry_keys(cfg, fid) -> list[str]:
+    """The registry keys a save location stands for ([] for real folders and files), see core/registry.py."""
+    holder = (cfg or {}) if fid == MAIN else next((f for f in extra_folders(cfg) if f["id"] == fid), {})
+    return list(holder.get("registry") or [])
 
 
 def extra_folders(cfg) -> list[dict]:

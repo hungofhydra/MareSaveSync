@@ -302,6 +302,7 @@ mss/
   discord.py            the Discord status (Rich Presence over Discord's local pipe)
   buildenv.py           values built in from .env (Google and Discord client IDs)
   core/                 no GUI: scan.py, excludes.py, diff.py, sync.py, compare.py, playtime.py, settings.py,
+                        history.py (snapshots and restoring), registry.py (saves in the Windows registry),
                         folders.py, savepaths.py (paths that work on every PC), detect.py (finding save folders),
                         installs.py (where Steam / Epic / GOG installed a game, and its .exe),
                         emulators.py (emulator presets and launch arguments), commands.py (a game's commands
@@ -345,8 +346,12 @@ mss/
 - **Finding save folders automatically** uses [Ludusavi's list of save locations](https://github.com/mtkennerly/ludusavi-manifest)
   (over 20,000 PC games, from PCGamingWiki). It's downloaded the first time it's needed (about 18 MB, once) and checked
   for updates once a week. The game is matched by its Steam id, else its name; games kept in the install folder
-  are found through the game's .exe or your Steam libraries. Saves in the Windows registry, Steam Cloud's own
-  folder and Xbox app containers aren't synced. To look again later: Saves tab → _Choose… → Find automatically_.
+  are found through the game's .exe or your Steam libraries. Saves in Steam Cloud's own folder and Xbox app containers
+  aren't synced. To look again later: Saves tab → _Choose… → Find automatically_.
+- **Saves in the Windows registry** (many Unity games) are found the same way: _Choose… → Find automatically_ offers them,
+  alone or together with a save folder. Everything under the game's key is synced, which can include settings such as the
+  screen resolution. They're compared, backed up and restored as one file, `registry.json`. Only a game's own keys under
+  `HKEY_CURRENT_USER\Software` are used, and the app never deletes the key itself. PCs with an older version leave them alone.
 - **Every other PC finds the folder by itself.** When a save folder is under your user folder, AppData, Documents
   or ProgramData, where it is gets stored with the game in the cloud (e.g.
   `<home>/AppData/LocalLow/Team Cherry/Hollow Knight`), and other PCs use the same place in their own user folder:
@@ -394,6 +399,7 @@ Local files are in the `data` folder next to `MareSaveSync.exe` (or `%APPDATA%\S
 source — that folder keeps the original “SaveSync” name so existing settings carry over after the rename).
 
 - This PC's settings (which folder each game uses here, sync baseline): `data\config.json`
+- Registry saves, as the file that's synced: `data\registry\`
 - Google sign-in: `data\token.json` (Settings → Sign out removes it)
 - Cached cover art: `data\art\`; backups: `data\backups\`; the list of save locations: `data\ludusavi.json`;
   hashes of unchanged saves, so they aren't read again: `data\hashes.json` (safe to delete);
