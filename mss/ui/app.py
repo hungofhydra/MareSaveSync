@@ -11,7 +11,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 
 from .. import APP_TITLE, applog, instance, storage, updater
-from ..core import folders
+from ..core import folders, scan
 from ..core.diff import UNREADABLE, auto_direction, compute_diff
 from ..core.playtime import aggregate_stats
 from ..core.settings import Settings
@@ -64,6 +64,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         self._apply_window_icon(None)
 
         self.settings = Settings()
+        scan.load_cache(app_dir() / "hashes.json")
         self.settings.data.setdefault("art_cache", {})
         self.settings.data.setdefault("info_cache", {})
         self.settings.data.setdefault("mine_cache", {})       # your status / tags / notes per game (core/mine.py)

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from ..core import folders
+from ..core import folders, scan
 from ..core.diff import baseline, emptied
 from ..core.sync import execute_plan, make_plan
 from ..core.util import human_size
@@ -49,6 +49,7 @@ class SyncMixin:
                 self.q.put(("state", g, state, started))
                 if self.can_catch_up(g, diff):
                     self.q.put(("catch_up", g))
+            scan.save_cache()
             if newer:
                 self.q.put(("cloud_newer", newer))
 
@@ -113,6 +114,7 @@ class SyncMixin:
     def _do_sync(self, game, roots, plan):
         backup = execute_plan(plan, self.backend, game, roots, log=self.log_ts)
         res = self._scan(game)
+        scan.save_cache()
         return backup, res
 
     def _after_sync(self, game, direction, r, quiet=False):

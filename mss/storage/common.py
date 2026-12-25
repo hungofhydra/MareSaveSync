@@ -22,15 +22,16 @@ LEGACY_ART_DIR = ".mss-art"       # older versions: one art folder per game, out
 
 
 class Locked:
-    """Serialises every backend call so background threads can share one connection safely."""
+    """Serialises backend calls so background threads can share one connection safely. Only the calls a backend
+    names in `concurrent` run side by side: it makes those safe itself, with its `lock` (the one used here)."""
 
     def __init__(self, inner):
         self._inner = inner
-        self._lock = threading.RLock()
+        self._lock = getattr(inner, "lock", None) or threading.RLock()
 
     def __getattr__(self, name):
         attr = getattr(self._inner, name)
-        if not callable(attr):
+        if not callable(attr) or name in getattr(self._inner, "concurrent", ()):
             return attr
 
         def call(*a, **k):
