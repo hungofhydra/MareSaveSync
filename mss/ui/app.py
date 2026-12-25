@@ -21,6 +21,7 @@ from ..paths import ASSETS, PortableError, app_dir
 from .artwork import ArtworkMixin
 from .details import DetailsMixin
 from .fullscreen import FullscreenMixin
+from .history import HistoryMixin
 from .dialogs.settings import SettingsDialog
 from .info import InfoMixin
 from .keysync import KeySyncMixin
@@ -50,7 +51,7 @@ RECONNECT_MS = 60 * 1000     # while offline, how often to try the cloud again
 
 class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, MineMixin, PlayMixin, SyncMixin,
           SaveFindMixin, FullscreenMixin, FsKeyboardMixin, FsAddMixin, FsStatsMixin, FsSettingsMixin, FsThemesMixin,
-          TrayMixin, UpdateMixin, tk.Tk):
+          HistoryMixin, TrayMixin, UpdateMixin, tk.Tk):
     def __init__(self, start_minimized=False, start_fullscreen=False):
         super().__init__()
         self.title(APP_TITLE)

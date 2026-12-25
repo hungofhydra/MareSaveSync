@@ -137,7 +137,9 @@ class DetailsMixin:
         self.up_btn = Btn(ft, "▲ Sync up", lambda: self.sync("up"))
         self.up_btn.pack(side="left", padx=(4, 0))
         self.excl_btn = Btn(ft, "Exclusions…", self._toggle_exclusions)
-        self.excl_btn.pack(side="left", padx=(4, 14))
+        self.excl_btn.pack(side="left", padx=(4, 0))
+        self.hist_btn = Btn(ft, "Save history…", lambda: self.open_history(self.game))
+        self.hist_btn.pack(side="left", padx=(4, 14))
         self.mirror_var = tk.BooleanVar(value=self.settings.data.get("mirror_deletes", True))
         check(ft, "Mirror deletions", self.mirror_var, self._save_mirror).pack(side="left")
         self.show_same = tk.BooleanVar(value=True)
@@ -308,6 +310,7 @@ class DetailsMixin:
         m = menu(self)
         m.add_command(label="Set game executable…", command=lambda: self.pick_exe(g))
         m.add_command(label="Choose save folder…", command=lambda: self._choose_folder_of(g))
+        m.add_command(label="Save history…", command=lambda: self.open_history(g))
         m.add_command(label="Game info & artwork…", command=lambda: MetadataDialog(self, g))
         m.add_command(label="Reload artwork", command=lambda: self.art_q.put((g, True)))
         m.add_command(label="Reload game info", command=lambda: self.reload_info(g))
@@ -717,6 +720,7 @@ class DetailsMixin:
 
     def _apply_scan(self, game, res):
         self._remember_mine(game, res[0].get("mine"))
+        self._remember_cfg(game, res[0])
         if game != self.game:
             return
         self.cfg, self.local_scan, self.cloud_scan = res

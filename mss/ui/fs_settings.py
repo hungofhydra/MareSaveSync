@@ -58,6 +58,8 @@ class FsSettingsMixin:
                  on(d.get("discord_presence", True)) if self.discord.available else "Not available in this build",
                  self._fs_toggle_discord if self.discord.available else None),
                 ("Mirror deletions when syncing", on(self.mirror_var.get()), self._fs_toggle_mirror),
+                ("Keep a snapshot of the saves after each session", on(d.get("snapshots", True)),
+                 self._fs_toggle("snapshots", True)),
                 ("Check for updates automatically", on(d.get("check_updates", True)),
                  self._fs_toggle("check_updates", True)),
                 ("Check for updates now", updater.current_text(), self.check_updates_now),
@@ -212,7 +214,7 @@ class FsSettingsMixin:
         gs = self.settings.data["games"].get(g, {})
         auto = gs.get("auto_sync", True)
         mi = self.mine(g)
-        choices = [("About this game", "about"), ("Show save files", "files"),
+        choices = [("About this game", "about"), ("Show save files", "files"), ("Save history", "history"),
                    (f"Status: {mine.status_name(mi) or 'none'}", "status"),
                    (f"Tags: {_short(mine.tags_text(mi))}", "tags"),
                    (f"My notes: {_short(mi.get('notes', '').replace(chr(10), ' '), 28)}", "notes"),
@@ -229,6 +231,8 @@ class FsSettingsMixin:
             self._fs_about(g)
         elif pick == "files":
             self.fs_open_files(g)
+        elif pick == "history":
+            self.fs_history(g)
         elif pick == "status":
             choices = [(name, key) for key, name in mine.STATUSES.items()] + [("No status", ""), ("Cancel", None)]
             new = self._fs_ask(f"Status — {g}", "", choices, cancel=None)

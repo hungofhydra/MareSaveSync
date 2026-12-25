@@ -1,16 +1,18 @@
 """Sync plans and running them (with zip backups of whatever gets overwritten)."""
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
 import zipfile
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..paths import app_dir
 from .diff import CHANGED, CLOUD_ONLY, LOCAL_ONLY
-from .folders import is_file_root, local_file
+from .folders import folder_root, is_file_root, local_file
 from .util import prune_empty_dirs, safe_name
 
 
@@ -74,24 +76,58 @@ def _each(fn, items, workers: int) -> None:
         raise errors[0]
 
 
-def _prune(d: Path, kind: str, keep: int) -> None:
-    """Keep the newest backups of each kind: the cloud ones, made more often, don't push out the local ones."""
-    for old in sorted(d.glob(f"*_{kind}.zip"))[:-keep]:
-        old.unlink(missing_ok=True)
+def backup_dir(game: str) -> Path:
+    """Where the game's backups and snapshots are on this PC (see core/history.py)."""
+    return app_dir() / "backups" / safe_name(game)
 
 
-def backup_files(files: dict, game: str, keep: int = 20):
+def read_note(path) -> dict:
+    """What a backup zip says about itself, kept in its comment (see core/history.py); {} for older ones."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            note = json.loads(z.comment.decode("utf-8")) if z.comment else {}
+        return note if isinstance(note, dict) else {}
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return {}
+
+
+@contextmanager
+def new_zip(game: str, kind: str):
+    """A new backup zip to write into: yields (zip, its path). It only gets its name once it's complete, so a
+    failed one is never taken for a backup."""
+    d = backup_dir(game)
+    d.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    while (zp := d / f"{time.strftime('%Y-%m-%d_%H-%M-%S', time.localtime(now))}_{kind}.zip").exists():
+        now += 1
+    tmp = zp.with_suffix(".tmp")
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
+            yield z, zp
+        os.replace(tmp, zp)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def prune(d: Path, kind: str, keep: int) -> None:
+    """Keep the newest backups of each kind: the cloud ones, made more often, don't push out the local ones.
+    The ones the user wants to keep don't count and are never removed."""
+    files = sorted(d.glob(f"*_{kind}.zip"))
+    if len(files) > keep:
+        for old in [p for p in files if not read_note(p).get("keep")][:-keep]:
+            old.unlink(missing_ok=True)
+
+
+def backup_files(files: dict, game: str, keep: int = 20, kind: str = "before-sync-down"):
     """Zip local files ({cloud path: file on this PC}) that are about to be replaced or deleted."""
     files = {r: p for r, p in files.items() if Path(p).is_file()}
     if not files:
         return None
-    d = app_dir() / "backups" / safe_name(game)
-    d.mkdir(parents=True, exist_ok=True)
-    zp = d / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_before-sync-down.zip"
-    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+    with new_zip(game, kind) as (z, zp):
         for r, p in files.items():
             z.write(p, r)
-    _prune(d, "before-sync-down", keep)
+    prune(zp.parent, kind, keep)
     return zp
 
 
@@ -99,10 +135,7 @@ def backup_cloud(backend, game: str, rels, keep: int = 20):
     """Zip the cloud versions of files that are about to be overwritten (in a conflict) or deleted."""
     if not rels:
         return None
-    d = app_dir() / "backups" / safe_name(game)
-    d.mkdir(parents=True, exist_ok=True)
-    zp = d / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_cloud-before-sync-up.zip"
-    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+    with new_zip(game, "cloud-before-sync-up") as (z, zp):
         writing = threading.Lock()
 
         def add(r):
@@ -110,7 +143,7 @@ def backup_cloud(backend, game: str, rels, keep: int = 20):
             with writing:
                 z.writestr(r, data)
         _each(add, rels, getattr(backend, "workers", 1))
-    _prune(d, "cloud-before-sync-up", keep)
+    prune(zp.parent, "cloud-before-sync-up", keep)
     return zp
 
 
@@ -165,6 +198,9 @@ def execute_plan(plan: SyncPlan, backend, game: str, roots: dict, log=print):
         for e in plan.transfer:
             by_file.setdefault(os.path.normcase(local_file(roots, e.path)[1]), []).append(e)
         _each(download, by_file.values(), workers)
+        for root in {folder_root(roots, e.path) for e in plan.transfer}:
+            if is_file_root(root):
+                root.apply()                      # saves in the registry: from the file into the registry
         for e in plan.delete:                     # only once everything is downloaded
             step("Delete on this PC", e.path)
             root, p = local_file(roots, e.path)

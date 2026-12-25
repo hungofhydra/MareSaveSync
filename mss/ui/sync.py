@@ -120,6 +120,7 @@ class SyncMixin:
     def _after_sync(self, game, direction, r, quiet=False):
         backup, res = r
         cfg, local, cloud = res
+        self._remember_cfg(game, cfg)
         g = self.settings.game(game)
         g["base"] = baseline(local, cloud, cfg.get("excludes", []), g.get("base"))
         g["last_sync"] = {"direction": direction, "time": time.time()}
@@ -135,5 +136,5 @@ class SyncMixin:
         self.log(f"{game}: sync {direction} finished")
         msg = f"Sync {direction} finished."
         if backup:
-            msg += f"\n\nBackup of the replaced or deleted files:\n{backup}"
+            msg += "\n\nThe replaced or deleted files are in the save history (Saves and notes → Save history…)."
         self.tell("SaveSync", msg)

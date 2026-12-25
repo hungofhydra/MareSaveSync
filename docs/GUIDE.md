@@ -102,6 +102,24 @@ another PC shows up with the next save check. Changes save as you type.
 - If a change can't be written to the cloud (offline), a message says so; it stays on this PC and is sent again at
   the next save check (also after restarting the app), without being overwritten by the older copy in the cloud.
 
+## Save history
+
+A bad save, a slot overwritten by mistake, the wrong side kept in a conflict: go back to an earlier save with
+**Saves and notes → Save history…** (also in the Options menu; in fullscreen mode a game's page → ⋯ More → **Save history**).
+
+- **Snapshots:** each time a game closes, its whole save is zipped if it changed, also while offline. The last 10 of each
+  game are kept on this PC. Saves over 200 MB and saves with a file that can't be read are skipped (the log says so).
+  Switch it off with the box at the top of the window, or in fullscreen mode's ☰ → Settings.
+- **Backups:** what a sync or a restore replaced or deleted (see Safety nets) is in the same list. These have only those files.
+- **Restore…** shows what will change and asks first. A snapshot brings back the whole save, removing files that didn't
+  exist then; a backup puts back just its files. Excluded files are left alone. What you have now is backed up first
+  (_Before restoring_), so a restore can be undone the same way. Close the game first.
+- **After restoring** the saves are uploaded so your other PCs get them (with _Sync automatically_ off, press Sync up). If
+  another PC has uploaded newer saves meanwhile, you're asked which to keep.
+- **Take a snapshot now…** makes one by hand, with a name if you like. Those, named ones and **Always keep** are never cleaned up.
+- **Keep in the cloud** puts one in the game's cloud folder (`history/`), where every PC can restore it. They take up space in
+  your storage until you delete them here.
+
 ## Commands before and after a game
 
 For things like switching the audio device or display mode, closing an overlay or starting a helper. Game tab →
@@ -296,6 +314,7 @@ mss/
   ui/
     app.py              main window, built from mixins:
     library.py  details.py  play.py  sync.py  artwork.py  info.py (About tab)  savefind.py (finding save folders)
+    history.py          snapshots after playing, restoring;  dialogs/history_window.py  the Save history window
     mine.py             the My notes tab, saving it, the library's Show box;  keysync.py  Sync up / down of the keys
     update.py           the Update button, Help → Check for updates…
     fullscreen.py       fullscreen mode (controller UI); gamepad.py reads the Xbox controller (XInput) and
@@ -357,6 +376,7 @@ mss/
 
 ## Safety nets
 
+- All of these are in the game's **Save history**, to restore from there.
 - Before every Sync down, local files that will be replaced or deleted are zipped to
   `data\backups\<game>\` next to the exe (last 20 kept).
 - Before Sync up deletes files from the cloud, or replaces ones changed on another PC, the cloud's copies are zipped
@@ -385,7 +405,7 @@ source — that folder keeps the original “SaveSync” name so existing settin
   updated when you start the moved app; turn it off before deleting the folder.
 - In the cloud, everything about a game is in its own folder `My Drive/MareSaveSync/<game>/`:
   the save files, `savesync.json` (exclusions, extra save folders, where the save folders are), `info.json` (name, description, …), `art/` (artwork choice +
-  images) and `playtime/` (one file per PC, with its total and its seconds per day for the last 400 days).
+  images), `history/` (snapshots you chose to keep in the cloud) and `playtime/` (one file per PC, with its total and its seconds per day for the last 400 days).
   **Remove from library** only hides the folder; add the game again with the same name and its saves,
   playtime, artwork and exclusions come back. Tick **Purge all data** in that dialog to delete the whole
   folder instead (on Google Drive it goes to the trash, so it can still be restored from there).

@@ -29,6 +29,15 @@ class FileRoot(str):
         s.cloud_name = cloud_name
         return s
 
+    # For a location that isn't really a file (the registry, see core/registry.py):
+    made_up = False
+
+    def refresh(self) -> None:
+        """Bring the file up to date before it's looked at."""
+
+    def apply(self) -> None:
+        """Take over the file after it was replaced."""
+
 
 def is_file_root(p) -> bool:
     return isinstance(p, FileRoot)
@@ -95,6 +104,7 @@ def scan_local(roots: dict, errors: list | None = None) -> dict[str, FileInfo]:
             continue
         pre = cloud_prefix(fid)
         if is_file_root(path):
+            path.refresh()
             fi = scan_file(path, pre + path.cloud_name, errors)
             if fi:
                 out[fi.path] = fi
@@ -102,6 +112,11 @@ def scan_local(roots: dict, errors: list | None = None) -> dict[str, FileInfo]:
         for rel, fi in scan_folder(path, errors).items():
             out[pre + rel] = replace(fi, path=pre + rel) if pre else fi
     return out
+
+
+def folder_root(roots: dict, rel: str):
+    """The save folder (or file) on this PC that a cloud path belongs to."""
+    return roots[folder_of(rel, roots)]
 
 
 def local_file(roots: dict, rel: str) -> tuple[Path, Path]:
@@ -121,6 +136,8 @@ def stray_in_file_roots(cloud: dict, roots: dict) -> set[str]:
 
 
 def root_exists(p) -> bool:
+    if is_file_root(p) and p.made_up:
+        return True
     return bool(p) and (Path(p).is_file() if is_file_root(p) else Path(p).is_dir())
 
 

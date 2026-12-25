@@ -453,7 +453,7 @@ class PlayMixin:
     def _catch_up(self, g):
         def start():
             if self.backend is not None and g in self.all_games and g not in self.sessions:
-                self.auto_sync(g, "catch_up", lambda ok: None)
+                self.auto_snapshot(g, lambda: self.auto_sync(g, "catch_up", lambda ok: None))
         self.when_idle(start)
 
     def _on_game_end(self, g, seconds, err):
@@ -477,13 +477,17 @@ class PlayMixin:
             self.note(f"{g} closed — played {fmt_play_long(seconds)}")
             self.when_idle(self._push_stats)
             gs = self.settings.game(g)
-            if gs.get("local_path") and gs.get("auto_sync", True) and self.backend is not None:
-                self.when_idle(lambda: self.auto_sync(g, "after", lambda ok: None))
+            if gs.get("local_path"):            # first a snapshot: the sync may replace the saves (a conflict)
+                self.when_idle(lambda: self.auto_snapshot(g, lambda: self._sync_after(g)))
         if self.game == g:
             self._render_header()
             self._draw_hero()
         self._layout_grid()
         self._update_controls()
+
+    def _sync_after(self, g):
+        if self.settings.game(g).get("auto_sync", True) and self.backend is not None and g in self.all_games:
+            self.auto_sync(g, "after", lambda ok: None)
 
     def auto_sync(self, g, moment, then):
         """moment "before": sync before launching (then(False) cancels launch). "after": upload after playing.
@@ -512,6 +516,7 @@ class PlayMixin:
 
         def checked(res):
             cfg, local, cloud = res
+            self._remember_cfg(g, cfg)
             diff = self._diff(g, cfg, local, cloud)
             direction = auto_direction(diff)
             if self.game == g:

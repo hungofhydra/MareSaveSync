@@ -9,7 +9,7 @@ from pathlib import Path
 from .. import CLOUD_ROOT, LEGACY_CLOUD_ROOT
 from ..core.scan import scan_folder
 from ..core.util import TMP_SUFFIX, prune_empty_dirs, safe_name
-from .common import (ART_JSON, ART_SUB, CONFIG_NAME, INFO_JSON, LEGACY_ART_DIR, LEGACY_STATS_DIR, PLAYTIME_SUB,
+from .common import (ART_JSON, ART_SUB, CONFIG_NAME, HISTORY_SUB, INFO_JSON, LEGACY_ART_DIR, LEGACY_STATS_DIR, PLAYTIME_SUB,
                      SHARED_JSON, _group_playtime, _playtime_entry, _playtime_seen, _replace, _write_json)
 
 
@@ -143,6 +143,24 @@ class FolderBackend:
         files = self._dir(name) / "files"
         shutil.rmtree(files, ignore_errors=True)
         files.mkdir()
+
+    # ------------------------------------------------- snapshots kept in the cloud
+    def history_files(self, name) -> dict[str, int]:
+        d = self._dir(name) / HISTORY_SUB
+        return {p.name: p.stat().st_size for p in d.glob("*.zip")} if d.is_dir() else {}
+
+    def upload_history(self, name, fname, src):
+        d = self._dir(name) / HISTORY_SUB
+        d.mkdir(exist_ok=True)
+        tmp = d / (fname + TMP_SUFFIX)
+        shutil.copyfile(src, tmp)
+        _replace(tmp, d / fname)
+
+    def download_history(self, name, fname, dest):
+        shutil.copyfile(self._dir(name) / HISTORY_SUB / fname, dest)
+
+    def delete_history(self, name, fname):
+        (self._dir(name) / HISTORY_SUB / fname).unlink(missing_ok=True)
 
     # ------------------------------------------------------------ playtime
     def read_all_stats(self):

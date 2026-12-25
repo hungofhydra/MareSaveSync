@@ -235,6 +235,17 @@ class Drive(TempCase):
             self.b.upload(G, "new.sav", self.src, 1)
         self.assertEqual(len(self.requests), 1)
 
+    def test_snapshots(self):
+        self.b._subs = {(G, "history"): "hid"}
+        with mock.patch.object(self.b, "_list", return_value=[{"id": "z1", "name": "a.zip", "size": "5"}]):
+            self.assertEqual(self.b.history_files(G), {"a.zip": 5})
+            self.b.download_history(G, "a.zip", self.tmp / "z")
+            self.assertEqual((self.tmp / "z").read_bytes(), b"hello")
+            self.requests.clear()
+            self.b.upload_history(G, "a.zip", self.src)             # replaced, not made twice
+            self.b.upload_history(G, "b.zip", self.src)
+        self.assertEqual([m for m, _ in self.requests], ["PATCH", "POST"])
+
     def test_failed_download_keeps_the_save(self):
         (self.tmp / "d").write_bytes(b"mine")
         self.answers = [(404, b"")]
