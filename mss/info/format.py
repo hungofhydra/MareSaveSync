@@ -11,6 +11,8 @@ def found(info: dict | None) -> bool:
 def summary(info: dict) -> tuple[str, str]:
     """("Released … · Developer: …", "Genres: … · On: …") for an info dict ("" parts are left out)."""
     meta, tags = [], []
+    if info.get("original_name"):
+        meta.append(info["original_name"])
     rel = info.get("release_text") or (time.strftime("%d %b %Y", time.gmtime(info["release_date"]))
                                        if info.get("release_date") else "")
     if rel:
@@ -19,6 +21,8 @@ def summary(info: dict) -> tuple[str, str]:
         meta.append("Developer: " + ", ".join(info["developers"]))
     if info.get("publishers") and info["publishers"] != info.get("developers"):
         meta.append("Publisher: " + ", ".join(info["publishers"]))
+    if info.get("length"):
+        tags.append(f"Length: {info['length']}")
     if info.get("genres"):
         tags.append("Genres: " + ", ".join(info["genres"]))
     if info.get("platforms"):

@@ -1,5 +1,5 @@
-"""Adding a game in fullscreen mode, with a controller: type its name, pick which game it is (SteamGridDB or IGDB), pick
-the .exe from where Steam, Epic or GOG installed it (core/installs.py), then the save folder is looked for
+"""Adding a game in fullscreen mode, with a controller: type its name, pick which game it is (SteamGridDB, IGDB or
+VNDB), pick the .exe from where Steam, Epic or GOG installed it (core/installs.py), then the save folder is looked for
 (savefind.py). Each step's question appears inside fullscreen mode; anything skipped can be done later.
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ class FsAddMixin:
         if not name:
             return
         asrc = self.art_source()
-        key = self.settings.data.get(asrc.key_setting)
+        key = asrc.key(self.settings.data)
         if not key:
             self._fs_add_create(name, None)
             return
@@ -61,9 +61,9 @@ class FsAddMixin:
             self._fs_focus, self._fs_query = g, ""
             return
         asrc = self.art_source()
-        key = self.settings.data.get(asrc.key_setting)
+        key = asrc.key(self.settings.data)
         src = sources.SOURCES.get(asrc.name) or sources.SOURCES[sources.DEFAULT]       # info from the same service
-        info_key = self.settings.data.get(src.key_setting)
+        info_key = src.key(self.settings.data)
 
         def work():
             self.backend.create_game(g)

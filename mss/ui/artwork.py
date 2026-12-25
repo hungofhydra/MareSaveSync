@@ -62,13 +62,16 @@ class ArtworkMixin:
                         art = None
                     if art:
                         b.write_art(g, art)
-                src = self.art_source()
-                key = self.settings.data.get(src.key_setting)
-                if key and (force or not art):
+                use = art_sources.chain(self.settings.data, self.art_source().name)
+                if use and (force or not art):
                     try:
-                        art = src.make(key).auto_art(g) or {"none": True}
+                        for src in use:
+                            new = src.make(src.key(self.settings.data)).auto_art(g)
+                            if new:
+                                break
+                        art = new or {"none": True}
                         b.write_art(g, art)
-                    except src.error as ex:
+                    except tuple(s.error for s in use) as ex:
                         self.log_ts(f"Artwork for {g}: {ex}")
                 art = self._add_wide_cover(b, g, art)
                 if art:

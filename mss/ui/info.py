@@ -5,7 +5,7 @@ import tkinter as tk
 
 from ..info import format as info_format
 from ..info import sources
-from ..providers import igdb, sgdb
+from ..providers import igdb, sgdb, vndb
 from .theme import UI, T
 from .widgets import Btn, label, well
 
@@ -37,19 +37,21 @@ class InfoMixin:
                 continue
             try:
                 info = b.read_info(g)
-                src = sources.SOURCES.get(self.settings.data.get("info_source", sources.DEFAULT),
-                                          sources.SOURCES[sources.DEFAULT])
-                key = self.settings.data.get(src.key_setting)
+                use = sources.chain(self.settings.data, self.settings.data.get("info_source"))
                 # stored by an older version without a description: try again once (it may find one now)
                 outdated = info is not None and not info.get("description") \
                     and info.get("v", 1) < sources.INFO_VERSION
-                if key and (force or info is None or outdated):
-                    game_id = ((outdated and info.get(src.id_key))              # the game picked for its info,
-                               or (self.art_info(g) or {}).get(src.id_key))     # else the one the artwork came from
+                if use and (force or info is None or outdated):
                     try:
-                        info = src.make(key).fetch(g, game_id) or {"none": True, "v": sources.INFO_VERSION}
+                        for src in use:
+                            game_id = ((outdated and info.get(src.id_key))      # the game picked for its info,
+                                       or (self.art_info(g) or {}).get(src.id_key))     # else the artwork's
+                            new = src.make(src.key(self.settings.data)).fetch(g, game_id)
+                            if new:
+                                break
+                        info = new or {"none": True, "v": sources.INFO_VERSION}
                         b.write_info(g, info)
-                    except (sgdb.SGDBError, igdb.IGDBError) as ex:
+                    except (sgdb.SGDBError, igdb.IGDBError, vndb.VNDBError) as ex:
                         self.log_ts(f"Game info for {g}: {ex}")
                 self.q.put(("info", g, info or {}))
             except Exception as ex:
@@ -74,6 +76,8 @@ class InfoMixin:
         self.info_meta.pack(fill="x", pady=(2, 0))
         self.info_tags = label(at, "", muted=True, anchor="w", justify="left")
         self.info_tags.pack(fill="x")
+        for lbl in (self.info_meta, self.info_tags):        # as wide as the tab, however long the list of platforms
+            lbl.bind("<Configure>", lambda e, w=lbl: w.configure(wraplength=max(200, e.width - 4)))
         df = well(at)
         df.pack(fill="both", expand=True, pady=(8, 0))
         self.info_desc = tk.Text(df, bg=T["field"], fg=T["ink"], bd=0, highlightthickness=0, font=(UI[0], UI[1] + 1),
@@ -99,7 +103,7 @@ class InfoMixin:
 
         src = sources.SOURCES.get(self.settings.data.get("info_source", sources.DEFAULT),
                                   sources.SOURCES[sources.DEFAULT])
-        if g in self._info_pending or (not info and self.settings.data.get(src.key_setting)):
+        if g in self._info_pending or (not info and src.key(self.settings.data)):
             desc = "Looking up game info…"
         elif found:
             desc = info.get("description") or "No description available for this game."
