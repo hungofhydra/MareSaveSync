@@ -15,14 +15,15 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass
 
-from ..core.playtime import fmt_ago, fmt_play_long
+from ..core.playtime import MAX_HEARTS, fmt_ago, fmt_play_long, hearts
 from ..info import format as info_format
+from .theme import FS, look, pink, rgb
 
 try:
     from PIL import Image, ImageTk
-    from . import fs_art
+    from . import fs_art, sakura_art
 except Exception:                   # Pillow missing: only Classic works
-    Image = ImageTk = fs_art = None
+    Image = ImageTk = fs_art = sakura_art = None
 
 DEFAULT = "gallery"
 ART_FITS = {"whole": "Whole picture", "center": "Whole, centred", "fill": "Fill the screen",      # setting "fs_art_fit"
@@ -52,6 +53,7 @@ class Scene:
     sprites: list
     alert: tuple | None = None      # (x, y, "w" or "center"): where a warning about the saves goes
     info: dict | None = None        # a game's page: x, y, width, anchor ("top" / "bottom"), logo (w, h) or None
+    dialog: dict | None = None      # a text box's words (Novel): x, y, width, bottom, plate (x, y)
 
 
 class Theme:
@@ -87,7 +89,7 @@ class Theme:
         return games[a._fs_start:a._fs_start + n]
 
     def pic(self, *key, make):
-        return self.app._fs_pic((self.key, *key, self.W, self.H), make)
+        return self.app._fs_pic((self.key, *key, self.W, self.H, look()), make)
 
     def art(self, g):
         return self.app._fs_files_of(g)
@@ -333,7 +335,41 @@ class Hand(Theme):
                                logo=(p(460), p(230))))
 
 
-THEMES = {t.key: t for t in (Gallery, Panels, Marquee, Reel, Moonrise, Shelf, Slash, Hand)}
+class Novel(Theme):
+    key, name, about = "novel", "Novel", "A visual novel: your games stand behind a pink text box"
+    page = 6
+
+    def _box(self, x, y, w, h):
+        im = self.pic("textbox", w, h, make=lambda: sakura_art.text_box(w, h, self.s))
+        return Sprite("textbox", im, x + w / 2, y + h / 2, 4)
+
+    def home(self, g, games):
+        p, W, H = self.p, self.W, self.H
+        x, y, w, h = p(72), H - p(312), W - p(144), p(218)
+        sprites, right = [self._box(x, y, w, h)], W - p(110)
+        for name in reversed(self.window(games, g, 6)):         # they stand behind the text box
+            sel, cover = name == g, self.art(name)["grid"]
+            cw, ch = (p(236), p(354)) if sel else (p(130), p(195))
+            im = self.pic("cast", name, cover, sel, make=lambda: fs_art.card(
+                cover, name, cw, ch, self.s, sel, sakura_art.PINK if sel else None, light=1.0 if sel else 0.78))
+            sprites.append(Sprite(name, im, right - cw / 2, y + p(24) - ch / 2, 3 if sel else 2, name))
+            right -= cw + p(16)
+        return Scene(sprites, (p(112), y - p(72), "w"),
+                     dialog=dict(x=p(116), y=y + p(46), width=w - p(150), bottom=y + h - p(16), plate=(p(104), y)))
+
+    def game(self, g, games):
+        p, W, H = self.p, self.W, self.H
+        x, y, w, h = p(72), H - p(520), W - p(144), p(426)
+        cover, cw, ch = self.art(g)["grid"], p(300), p(450)
+        im = self.pic("lead", g, cover, make=lambda: fs_art.card(cover, g, cw, ch, self.s, True, sakura_art.PINK))
+        left = x + cw + p(80)
+        return Scene([self._box(x, y, w, h), Sprite(g, im, x + p(36) + cw / 2, y + h - p(28) - ch / 2, 5, g)],
+                     info=dict(x=left, y=y + h - p(14), anchor="bottom", width=x + w - left - p(40), logo=None),
+                     dialog=dict(x=left, y=y + p(44), width=x + w - left - p(110), bottom=None, plate=(left - p(12), y)))
+
+
+THEMES = {t.key: t for t in (Gallery, Panels, Marquee, Reel, Moonrise, Shelf, Slash, Hand, Novel)}
+THEME_LOOK = {"novel": "sakura"}    # themes with colours of their own (a key of theme.LOOKS), whatever the app's look
 NAMES = {**{k: t.name for k, t in THEMES.items()}, "classic": "Classic"}
 ABOUT = {**{k: t.about for k, t in THEMES.items()}, "classic": "The original look, with each game's details"}
 
@@ -357,7 +393,7 @@ class FsThemesMixin:
         key = self._fs_picking or self.settings.data.get("fs_theme")
         if fs_art is None:
             return "classic"
-        return key if key in NAMES else DEFAULT
+        return key if key in NAMES else "novel" if pink() else DEFAULT
 
     def _fs_theme(self) -> Theme | None:
         """The theme drawing the current view; None: fullscreen.py draws it (Classic, and the pages of text)."""
@@ -473,12 +509,12 @@ class FsThemesMixin:
     def _fs_backdrop(self, theme, g, games):
         """Put up the backdrop of g. It's made in the background; until it's ready the last one stays."""
         W, H, a, fit = theme.W, theme.H, self._fs_files_of(g), self.fs_art_fit()
-        key = ("theme", theme.key, self._fs_view, a["hero"], a["grid"], W, H, fit)
+        key = ("theme", theme.key, self._fs_view, a["hero"], a["grid"], W, H, fit, look())
         made = self.__dict__.setdefault("_fs_backdrops", OrderedDict())
         self._fs_bg_want = key
         if self._fs_bg_photo is None or (self._fs_bg_photo.width(), self._fs_bg_photo.height()) != (W, H):
             self._fs_stop_fade()
-            self._fs_bg_pil = Image.new("RGB", (W, H), fs_art.INK)
+            self._fs_bg_pil = Image.new("RGB", (W, H), fs_art._ink())
             self._fs_bg_photo, self._fs_bg_shown = ImageTk.PhotoImage(self._fs_bg_pil), None
         if key in made:
             made.move_to_end(key)
@@ -497,7 +533,7 @@ class FsThemesMixin:
                         im = fs_art.backdrop(theme.key, view, a["hero"], a["grid"], W, H, fit)
                     except Exception as ex:
                         self.log_ts(f"Fullscreen backdrop for {g}: {ex}")
-                        im = Image.new("RGB", (W, H), fs_art.INK)
+                        im = Image.new("RGB", (W, H), fs_art._ink())
                     self.q.put(("fsbg", key, im))
                     fs_art.preload(near, H)         # so moving to the next games doesn't wait for their art
                 threading.Thread(target=work, daemon=True).start()
@@ -563,9 +599,10 @@ class FsThemesMixin:
         scene = theme.game(g, games) if self._fs_view == "game" else theme.home(g, games)
         self._fs_place(theme, sorted(scene.sprites, key=lambda s: s.z))
         self._fs_look_ahead(theme, g, games)
-        if scene.info:
-            self._fs_game_info(g, **scene.info)
-        elif scene.alert:
+        top = self._fs_game_info(g, **scene.info) if scene.info else None
+        if scene.dialog:
+            self._fs_dialog(g, **{**scene.dialog, "bottom": scene.dialog["bottom"] or top}, facts=not scene.info)
+        if scene.alert and not scene.info:
             self._fs_alerts(g, *scene.alert)
         filtered = self._fs_filter_text(games)
         if filtered and self._fs_view == "home":
@@ -641,7 +678,7 @@ class FsThemesMixin:
         return left
 
     def _fs_pill(self, x, y, w, h, r=None):
-        im = self._fs_pic(("pill", w, h, r), lambda: fs_art.pill(w, h, r or h // 2))
+        im = self._fs_pic(("pill", w, h, r, FS["bg"]), lambda: fs_art.pill(w, h, r or h // 2, rgb(FS["bg"])))
         self._fs_c.create_image(x, y, image=im[0], anchor="nw")
         self._fs_on_screen.append((0, Sprite("pill", im, 0, 0)))
 
@@ -677,7 +714,7 @@ class FsThemesMixin:
         sprite = self._fs_logo_sprite(g, x, 0, *logo, "sw") if logo else None
         lh = sprite.image[0].height() + p(26) if sprite else 0
         total = lh + p(44) + (p(54) if chips else 0) + len(rows) * (bh + gap) + p(22)
-        y = int(y - total if anchor == "bottom" else y)
+        y = top = int(y - total if anchor == "bottom" else y)
         if sprite:
             c.create_image(x, y, image=sprite.image[0], anchor="nw")
             self._fs_on_screen.append((0, sprite))
@@ -695,16 +732,49 @@ class FsThemesMixin:
                 on, tag = i == self._fs_btn, f"btn{i}"
                 if on:
                     self._fs_rrect(bx - p(5), y - p(5), bx + w + p(5), y + bh + p(5), p(18), fill="",
-                                   outline="#7fb2ff", width=p(3), tags=tag)
+                                   outline=FS["glow"], width=p(3), tags=tag)
                 self._fs_rrect(bx, y, bx + w, y + bh, p(14), tags=tag, outline="",
-                               fill=WHITE if on else "#1b2148")
+                               fill=FS["focus"] if on else FS["action"])
                 c.create_text(bx + w // 2, y + bh // 2, text=text, font=f, tags=tag,
-                              fill="#0a0d26" if on else WHITE if ok else "#8f97c9")
+                              fill=FS["focus_ink"] if on else WHITE if ok else FS["off"])
                 c.tag_bind(tag, "<Button-1>", lambda e, i=i: self._fs_click_button(i))
                 bx += w + gap
             y += bh + gap
         if hint:
-            self._fs_shadow_text(x, y + p(10), hint, self._fs_font(16), fill="#c3c9ee", anchor="w")
+            self._fs_shadow_text(x, y + p(10), hint, self._fs_font(16), fill=FS["sub"], anchor="w")
+
+        return top
+
+    def _fs_dialog(self, g, x, y, width, bottom, plate, facts):
+        """The words in a visual novel's text box: who speaks (the game) and what it's about, from y to bottom.
+        facts: with its playtime above that (a game's page shows it already)."""
+        c, p, st = self._fs_c, self._fs_px, self.stats_all.get(g, {})
+        f, h = self._fs_font(27, bold=True), p(58)
+        name = _fit(self._fs_title(g), f, p(760))
+        w = f.measure(name) + p(72)
+        im = self._fs_pic(("plate", w, h), lambda: sakura_art.name_plate(w, h, self._fs_s))
+        self._fs_on_screen.append((0, Sprite("plate", im, 0, 0)))
+        px, py = plate
+        c.create_image(px, py - h // 2, image=im[0], anchor="nw")
+        c.create_text(px + w // 2, py, text=name, fill=WHITE, font=f)
+        n = hearts(st.get("seconds", 0))
+        love = "♥" * n + "♡" * (MAX_HEARTS - n)
+        if facts:
+            t = c.create_text(x, y, text=love, anchor="nw", fill=FS["glow"], font=self._fs_font(24))
+            c.create_text(c.bbox(t)[2] + p(18), (c.bbox(t)[1] + c.bbox(t)[3]) // 2, anchor="w", fill=FS["sub"],
+                          font=self._fs_font(18, semi=True),
+                          text=f"{fmt_play_long(st['seconds'])} together   ·   Last played {fmt_ago(st.get('last_played'))}"
+                          if st.get("seconds") else "Not played yet")
+            y = c.bbox(t)[3] + p(6)
+        else:
+            c.create_text(x + width, bottom + p(14), text=love, anchor="e", fill=FS["glow"], font=self._fs_font(24))
+        f = self._fs_font(21)
+        info = self.game_info(g)
+        words = (info.get("description") if info_format.found(info) else "") or (
+            "“You came back! Shall we pick up where we left off?”" if st.get("seconds") else
+            "“Nice to meet you! Shall we start our story today?”")
+        lines = _lines(words, f, width, int((bottom - y) // f.metrics("linespace")))
+        c.create_text(x, y, text="\n".join(lines), anchor="nw", fill=WHITE, font=f)
 
     # ------------------------------------------------------------ the corners
     def _fs_corner_clock(self, W):
@@ -743,15 +813,50 @@ class FsThemesMixin:
         """The bar at the top while choosing a theme."""
         c, p, key = self._fs_c, self._fs_px, self.fs_theme_key()
         w, h, y = p(760), p(92), p(24)
-        self._fs_rrect(W // 2 - w // 2, y, W // 2 + w // 2, y + h, p(24), fill="#0c1030", outline="#4a55a0",
+        self._fs_rrect(W // 2 - w // 2, y, W // 2 + w // 2, y + h, p(24), fill=FS["panel"], outline=FS["edge"],
                        tags="picking")
         n = list(NAMES).index(key) + 1
         c.create_text(W // 2, y + p(32), text=f"◀     {NAMES[key]}     ▶", fill=WHITE, font=self._fs_font(26, bold=True),
                       tags="picking")
-        c.create_text(W // 2, y + p(66), text=f"{ABOUT[key]}   ·   {n} of {len(NAMES)}", fill="#c3c9ee",
+        c.create_text(W // 2, y + p(66), text=f"{ABOUT[key]}   ·   {n} of {len(NAMES)}", fill=FS["sub"],
                       font=self._fs_font(16), tags="picking")
         c.tag_bind("picking", "<Button-1>", lambda e: self._fs_input(       # tap a side to flip, the middle to take it
             "left" if e.x < W // 2 - w // 6 else "right" if e.x > W // 2 + w // 6 else "a"))
+
+
+def _fit(text, font, width) -> str:
+    """text, cut with … if it's wider than that."""
+    return text if font.measure(text) <= width else _more(text, font, width)
+
+
+def _lines(text, font, width, room) -> list:
+    """text in at most `room` lines of that width, the last one ending in … if there was more. Breaks between
+    words, and inside one that's too long (Japanese has no spaces)."""
+    out, cur = [], ""
+    words = " ".join(text.split()).split(" ")
+    while words and len(out) < room:
+        word = words[0]
+        if font.measure(f"{cur} {word}" if cur else word) <= width:
+            cur = f"{cur} {word}" if cur else word
+            words.pop(0)
+        elif cur:
+            out.append(cur)
+            cur = ""
+        else:
+            n = next((i for i in range(1, len(word)) if font.measure(word[:i + 1]) > width), len(word))
+            out.append(word[:n])
+            words[0] = word[n:]
+    if cur and len(out) < room:
+        return out + [cur]
+    if out and (words or cur):
+        out[-1] = _more(out[-1], font, width)
+    return out
+
+
+def _more(line, font, width) -> str:
+    while line and font.measure(line + "…") > width:
+        line = line[:-1]
+    return line.rstrip(" ,.;:") + "…"
 
 
 class _Stale(Exception):

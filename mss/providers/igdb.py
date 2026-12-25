@@ -111,9 +111,9 @@ class IGDB:
         return out
 
     def art_for(self, game_id: int, name: str = "", grid_url: str | None = None,
-                hero_url: str | None = None, tile_url: str | None = None) -> dict:
+                hero_url: str | None = None, tile_url: str | None = None, logo_url: str | None = None) -> dict:
         art = {"igdb_id": game_id, "igdb_name": name}
-        picked = {"grid": grid_url, "hero": hero_url, "tile": tile_url}
+        picked = {"grid": grid_url, "hero": hero_url, "tile": tile_url, "logo": logo_url}
         for kind, key in (("grids", "grid"), ("heroes", "hero"), ("logos", "logo"), ("tiles", "tile")):
             if picked.get(key):
                 art[key] = picked[key]

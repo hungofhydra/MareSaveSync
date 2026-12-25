@@ -5,13 +5,14 @@ import datetime as dt
 import threading
 import time
 from pathlib import Path
-from tkinter import filedialog, simpledialog
+from tkinter import filedialog
 
 from .. import APP_TITLE, launcher
 from ..core import commands, emulators
 from ..core.diff import UNREADABLE, auto_direction, emptied
 from ..core.playtime import add_session, aggregate_stats, fmt_play_long, parse_duration, trim_days
 from ..core.sync import make_plan
+from . import boxes
 
 
 class PlayMixin:
@@ -179,7 +180,7 @@ class PlayMixin:
         if self.fs_on:
             text = self.fs_type(f"Playtime — {g}", now, hint)
         else:
-            text = simpledialog.askstring("Edit playtime", f"Playtime of {g} on all PCs together.\n{hint}",
+            text = boxes.askstring("Edit playtime", f"Playtime of {g} on all PCs together.\n{hint}",
                                           parent=self, initialvalue=now)
         if text is None or g not in self.all_games:
             return

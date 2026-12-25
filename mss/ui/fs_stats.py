@@ -10,7 +10,7 @@ from ..core.playtime import fmt_ago, fmt_play_long, history_start, weekly
 from .dialogs.stats_window import WEEKS, game_rows, history_caption, hours, last_days
 from .fullscreen import FS
 
-BAR = FS["blue"]                    # passes the dataviz palette checks on the card surface
+BAR = "blue"                        # of FS; passes the dataviz palette checks on the card surface
 TOP_GAMES = 5
 
 
@@ -104,7 +104,7 @@ class FsStatsMixin:
             if h > 0:                                # rounded at the top, square at the baseline
                 a, b2, top = cx - bw / 2, cx + bw / 2, y(h)
                 r = min(p(5), bw / 2, base - top)
-                color = FS["focus"] if focused else BAR
+                color = FS["focus"] if focused else FS[BAR]
                 c.create_polygon([a, base, a, top + r, a, top, a + r, top, b2 - r, top, b2, top, b2, top + r, b2, base],
                                  smooth=True, fill=color, outline="", tags=tag)
                 if base - top > r:
@@ -160,6 +160,6 @@ class FsStatsMixin:
         by = y + p(30)
         c.create_line(x, by, x + width, by, fill=FS["line"], width=p(4), capstyle="round")
         if share > 0:
-            c.create_line(x, by, x + max(p(4), width * min(1, share)), by, fill=BAR, width=p(4), capstyle="round")
+            c.create_line(x, by, x + max(p(4), width * min(1, share)), by, fill=FS[BAR], width=p(4), capstyle="round")
         if sub:
             c.create_text(x, by + p(8), text=sub, anchor="nw", fill=FS["dim"], font=self._fs_font(14))

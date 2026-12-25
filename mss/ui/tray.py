@@ -7,6 +7,7 @@ import threading
 
 from .. import APP_TITLE, applog
 from ..paths import ASSETS
+from . import theme
 
 try:
     import pystray
@@ -28,13 +29,28 @@ class TrayMixin:
             return
         try:
             # On Windows pystray builds the menu once: refresh_tray_menu() has it rebuilt when the list changes
-            self._tray = pystray.Icon("MareSaveSync", Image.open(ASSETS / "icon32.png"), APP_TITLE,
+            self._tray = pystray.Icon("MareSaveSync", self._tray_picture(), APP_TITLE,
                                       pystray.Menu(self._tray_items))
             threading.Thread(target=self._tray.run, daemon=True).start()
         except Exception as ex:
             self._tray = None
             applog.log.warning(f"No tray icon: {ex}")
         self.bind("<Unmap>", self._on_unmap)
+
+    @staticmethod
+    def _tray_picture():
+        if theme.pink():
+            from . import theme_art
+            return theme_art.icon_image(32)
+        return Image.open(ASSETS / "icon32.png")
+
+    def refresh_tray_icon(self):
+        """The app's look changed."""
+        if self._tray is not None:
+            try:
+                self._tray.icon = self._tray_picture()
+            except Exception as ex:
+                applog.log.info(f"Tray icon not updated: {ex}")
 
     def _tray_items(self):
         """The menu (called by pystray). Clicks arrive on the tray's thread, so they only post to the queue."""

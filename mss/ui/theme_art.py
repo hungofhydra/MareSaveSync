@@ -1,5 +1,6 @@
 """Original artwork for Mare Save Sync: the starry banner and the pixel floppy-and-moon icon.
 
+In the pink look (theme.py) these draw its blossoms instead (sakura_art.py).
 Needs Pillow. The app falls back to a plain gradient if Pillow is missing.
 Regenerate the icons with:  python -m mss.ui.theme_art
 """
@@ -12,8 +13,11 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from ..paths import ASSETS
+from . import sakura_art, theme
+from .theme import T
 
 TITLE_FONT = ASSETS / "title_font.ttf"
+NOVEL_FONT = ASSETS / "novel" / "KaiseiDecol-Bold.ttf"
 
 
 def _lerp(a, b, t):
@@ -41,10 +45,16 @@ def _crescent_mask(size, r, cut_dx, cut_dy, cut_r):
     return m
 
 
-def render_banner(w: int, h: int, title: str, left="#0d0b70", right="#2f64d6", scale: float = 1.0):
+def _pink() -> bool:
+    return theme.pink()
+
+
+def render_banner(w: int, h: int, title: str):
     """Night-sky banner with stars, a glowing crescent moon and a pixel-font title."""
     w, h = max(w, 50), max(h, 40)
-    a, b = _hex(left), _hex(right)
+    a, b = _hex(T["banner1"]), _hex(T["banner2"])
+    if _pink():
+        return sakura_art.banner(w, h, title, _font(int(h * 0.36)), a, b)
     img = Image.new("RGB", (w, h))
     px = img.load()
     for x in range(w):
@@ -96,6 +106,11 @@ def render_banner(w: int, h: int, title: str, left="#0d0b70", right="#2f64d6", s
 
 # ------------------------------------------------------------------- library art
 def _font(size, bold=True):
+    if theme.novel():
+        try:
+            return ImageFont.truetype(str(NOVEL_FONT), size)
+        except OSError:
+            pass
     try:
         f = ImageFont.truetype(str(TITLE_FONT), size)
         if bold:
@@ -123,6 +138,9 @@ def _wrap(d, text, font, width):
 
 
 def night_sky(w: int, h: int) -> Image.Image:
+    """What's shown for a game without a banner."""
+    if _pink():
+        return sakura_art.sky(w, h)
     a, b = _hex("#0d0b70"), _hex("#3a5fc8")
     img = Image.new("RGB", (w, h))
     d = ImageDraw.Draw(img)
@@ -147,7 +165,10 @@ def night_sky(w: int, h: int) -> Image.Image:
 
 def placeholder_cover(w: int, h: int, title: str) -> Image.Image:
     """A night-sky cover with the game's name, for games without SteamGridDB art."""
-    rnd = random.Random(sum(map(ord, title)) or 1)
+    seed = sum(map(ord, title)) or 1
+    if _pink():
+        return _cover_title(sakura_art.cover(w, h, seed), title)
+    rnd = random.Random(seed)
     top = (rnd.randint(8, 24), rnd.randint(6, 18), rnd.randint(70, 120))
     bot = (rnd.randint(40, 80), rnd.randint(60, 110), rnd.randint(170, 220))
     img = Image.new("RGB", (w, h))
@@ -164,6 +185,13 @@ def placeholder_cover(w: int, h: int, title: str) -> Image.Image:
     mx, my = int(w * 0.52) - pad, int(h * 0.12) - pad
     img.paste((255, 236, 170), (mx, my), halo)
     img.paste((255, 247, 214), (mx, my), mask)
+    _cover_title(img, title)
+    _sparkle(ImageDraw.Draw(img), int(w * 0.80), int(h * 0.10), max(3, w // 30), (255, 240, 170))
+    return img
+
+
+def _cover_title(img: Image.Image, title: str) -> Image.Image:
+    w, h = img.size
     d = ImageDraw.Draw(img)
     f = _font(max(12, w // 9))
     lines = _wrap(d, title, f, w - 20)[:4]
@@ -171,10 +199,9 @@ def placeholder_cover(w: int, h: int, title: str) -> Image.Image:
     y = int(h * 0.62) - lh * len(lines) // 2
     for ln in lines:
         tw = d.textlength(ln, font=f)
-        d.text(((w - tw) / 2 + 2, y + 2), ln, font=f, fill=(6, 6, 52))
+        d.text(((w - tw) / 2 + 2, y + 2), ln, font=f, fill=_hex(T["outline"]))
         d.text(((w - tw) / 2, y), ln, font=f, fill=(255, 255, 255))
         y += lh
-    _sparkle(d, int(w * 0.80), int(h * 0.10), max(3, w // 30), (255, 240, 170))
     return img
 
 
@@ -244,7 +271,7 @@ def fs_background(img: Image.Image | None, w: int, h: int) -> Image.Image:
     bottom = grad.point(lambda v: int(max(0, v - 120) * 1.75))       # the lower half fades to dark
     top = grad.point(lambda v: int(max(0, 70 - v) * 2.6))            # a little shade behind the top bar
     mask = ImageChops.lighter(ImageChops.lighter(left, bottom), top).resize((w, h), Image.BILINEAR)
-    return Image.composite(Image.new("RGB", (w, h), (6, 8, 30)), img, mask)
+    return Image.composite(Image.new("RGB", (w, h), _hex(T["shade"])), img, mask)
 
 
 def banner_tile(path, w: int, h: int) -> Image.Image:
@@ -280,23 +307,29 @@ def hero_image(hero_path, logo_path, w: int, h: int, title: str, bar: int = 62) 
         d = ImageDraw.Draw(img)
         f = _font(max(18, h // 7))
         y = (h - bar) // 2 - f.size // 2
-        d.text((int(w * 0.04) + 3, y + 3), title, font=f, fill=(6, 6, 52))
+        d.text((int(w * 0.04) + 3, y + 3), title, font=f, fill=_hex(T["outline"]))
         d.text((int(w * 0.04), y), title, font=f, fill=(255, 255, 255))
     shade = Image.new("RGBA", (w, bar + 30), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shade)
     for i in range(bar + 30):
         a = int(200 * min(1, i / 30))
-        sd.line([(0, i), (w, i)], fill=(8, 8, 40, a))
+        sd.line([(0, i), (w, i)], fill=_hex(T["hero_bar"]) + (a,))
     img.alpha_composite(shade, (0, h - bar - 30))
     return img.convert("RGB")
 
 
 # --------------------------------------------------------------------------- icon
-def icon_image(n: int) -> Image.Image:
-    """Pixel-art floppy disk with a crescent moon on its label, rendered on an n×n grid."""
+def icon_image(n: int, pink: bool | None = None) -> Image.Image:
+    """Pixel-art floppy disk with a crescent moon (in the pink look: a heart) on its label, on an n×n grid."""
     BG, BODY, BODYHI, SHUT, SLOT, LABEL, MOON, SPARK = range(8)
     pal = {BODY: (52, 46, 160), BODYHI: (96, 92, 214), SHUT: (200, 200, 208), SLOT: (40, 36, 120),
            LABEL: (240, 236, 255), MOON: (255, 214, 72), SPARK: (255, 255, 255)}
+    ink, pink = (0, 0, 0), _pink() if pink is None else pink
+    if pink:
+        c = sakura_art.ICON
+        pal = {BODY: c["body"], BODYHI: c["body_hi"], SHUT: c["shutter"], SLOT: c["slot"], LABEL: c["label"],
+               MOON: c["heart"], SPARK: c["spark"]}
+        ink = c["edge"]
 
     def region(u, v):                     # u, v in 0..1
         inside = 0.09 <= u <= 0.91 and 0.09 <= v <= 0.91 and not (u - 0.78 > v - 0.09 and u > 0.78)
@@ -308,6 +341,8 @@ def icon_image(n: int) -> Image.Image:
             return SHUT
         if 0.19 <= u <= 0.81 and 0.47 <= v <= 0.91:
             cx, cy = 0.50, 0.69
+            if pink:
+                return MOON if sakura_art.in_heart((u - cx) / 0.165, (v - cy) / 0.165) else LABEL
             if math.hypot(u - cx, v - cy) <= 0.165 and math.hypot(u - cx - 0.08, v - cy + 0.05) > 0.14:
                 return MOON
             return LABEL
@@ -332,7 +367,7 @@ def icon_image(n: int) -> Image.Image:
             if r == MOON:
                 p[x, y] = pal[MOON] + (255,)
             elif edge:
-                p[x, y] = (0, 0, 0, 255)
+                p[x, y] = ink + (255,)
             else:
                 p[x, y] = pal[r] + (255,)
     return img
@@ -340,13 +375,13 @@ def icon_image(n: int) -> Image.Image:
 
 def save_icons(folder: Path):
     folder.mkdir(parents=True, exist_ok=True)
-    big = icon_image(32).resize((256, 256), Image.NEAREST)
-    sizes = {16: icon_image(16), 24: icon_image(24), 32: icon_image(32), 48: icon_image(48)}
-    big.save(folder / "icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
-             append_images=[sizes[16], sizes[24], sizes[32], sizes[48]])
-    sizes[16].save(folder / "icon16.png")
-    sizes[32].save(folder / "icon32.png")
-    icon_image(32).resize((64, 64), Image.NEAREST).save(folder / "icon64.png")
+    for pink, name in ((False, "icon.ico"), (True, "icon_sakura.ico")):
+        big = icon_image(32, pink).resize((256, 256), Image.NEAREST)
+        big.save(folder / name, sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)],
+                 append_images=[icon_image(n, pink) for n in (16, 24, 32, 48)])
+    icon_image(16, False).save(folder / "icon16.png")
+    icon_image(32, False).save(folder / "icon32.png")
+    icon_image(32, False).resize((64, 64), Image.NEAREST).save(folder / "icon64.png")
 
 
 if __name__ == "__main__":

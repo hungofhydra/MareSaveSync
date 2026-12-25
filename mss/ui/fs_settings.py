@@ -17,12 +17,12 @@ from ..core.util import escape_pattern, fmt_time, human_size
 from ..storage import NAMES as STORAGE_NAMES
 from .fs_themes import ART_FITS
 from .fs_themes import NAMES as THEME_NAMES
-from .fullscreen import FS
+from .theme import FS, LOOKS, look
 
-STATUS = {CHANGED: ("Different", FS["amber"]), LOCAL_ONLY: ("▲  Only on this PC", FS["blue"]),
-          CLOUD_ONLY: ("▼  Only in cloud", FS["blue"]), SAME: ("Same", FS["button"]),
-          EXCLUDED: ("Excluded", FS["button"]),
-          UNREADABLE: ("Can't be read", FS["red"])}
+STATUS = {CHANGED: ("Different", "amber"), LOCAL_ONLY: ("▲  Only on this PC", "blue"),
+          CLOUD_ONLY: ("▼  Only in cloud", "blue"), SAME: ("Same", "button"),
+          EXCLUDED: ("Excluded", "button"),
+          UNREADABLE: ("Can't be read", "red")}
 ORDER = {UNREADABLE: 0, CHANGED: 0, LOCAL_ONLY: 1, CLOUD_ONLY: 1, SAME: 2, EXCLUDED: 3}
 
 
@@ -47,7 +47,8 @@ class FsSettingsMixin:
         """[(label, value shown, action or None)]."""
         d = self.settings.data
         on = lambda v: "On" if v else "Off"  # noqa: E731
-        rows = [("Theme", THEME_NAMES[self.fs_theme_key()], self.fs_pick_theme),
+        rows = [("Look of the whole app", LOOKS[look()], self._fs_next_look),
+                ("Theme", THEME_NAMES[self.fs_theme_key()], self.fs_pick_theme),
                 ("Game art", ART_FITS[self.fs_art_fit()], self._fs_next_art_fit),
                 ("Animations", on(d.get("fs_motion", True)), self._fs_toggle("fs_motion", True)),
                 ("Sounds in Fullscreen mode", on(d.get("fs_sounds", True)), self._fs_toggle("fs_sounds", True)),
@@ -83,6 +84,10 @@ class FsSettingsMixin:
             self.settings.data[key] = not self.settings.data.get(key, default)
             self.settings.save()
         return flip
+
+    def _fs_next_look(self):
+        looks = list(LOOKS)
+        self.set_look(looks[(looks.index(look()) + 1) % len(looks)])
 
     def _fs_next_art_fit(self):
         fits = list(ART_FITS)
@@ -375,10 +380,10 @@ class FsSettingsMixin:
             tag = f"file{i}"
             self._fs_rrect(x1, y, x2, y + h, p(12), tags=tag, outline="" if focused else FS["line"],
                            fill=FS["focus"] if focused else FS["card"])
-            label, color = STATUS.get(e.status, (e.status, FS["button"]))
+            label, color = STATUS.get(e.status, (e.status, "button"))
             if e.changed_side == "both":
-                label, color = "⚠  Changed on both sides", FS["red"]
-            right = self._fs_chip(x1 + p(20), y + h // 2, label, color)
+                label, color = "⚠  Changed on both sides", "red"
+            right = self._fs_chip(x1 + p(20), y + h // 2, label, FS[color])
             c.create_text(right + p(20), y + h // 2, text=e.path, anchor="w", font=f, tags=tag,
                           fill=FS["focus_ink"] if focused else FS["ink"] if e.status != EXCLUDED else FS["dim"])
             meta = "   ".join(x for x in (

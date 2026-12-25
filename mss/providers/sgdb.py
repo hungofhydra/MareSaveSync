@@ -57,9 +57,9 @@ class SGDB:
         return self._get(f"/{'grids' if kind == 'tiles' else kind}/game/{game_id}", PARAMS[kind])
 
     def art_for(self, game_id: int, name: str = "", grid_url: str | None = None,
-                hero_url: str | None = None, tile_url: str | None = None) -> dict:
+                hero_url: str | None = None, tile_url: str | None = None, logo_url: str | None = None) -> dict:
         art = {"sgdb_id": game_id, "sgdb_name": name}
-        picked = {"grid": grid_url, "hero": hero_url, "tile": tile_url}
+        picked = {"grid": grid_url, "hero": hero_url, "tile": tile_url, "logo": logo_url}
         for kind, key in (("grids", "grid"), ("heroes", "hero"), ("logos", "logo"), ("tiles", "tile")):
             if picked.get(key):
                 art[key] = picked[key]

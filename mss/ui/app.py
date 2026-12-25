@@ -8,7 +8,7 @@ import time
 import tkinter as tk
 import traceback
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 from .. import APP_TITLE, applog, instance, storage, updater
 from ..core import folders, registry, scan
@@ -18,6 +18,7 @@ from ..core.settings import Settings
 from .. import launcher
 from ..discord import DiscordPresence
 from ..paths import ASSETS, PortableError, app_dir
+from . import boxes as messagebox
 from .artwork import ArtworkMixin
 from .details import DetailsMixin
 from .fullscreen import FullscreenMixin
@@ -27,9 +28,11 @@ from .info import InfoMixin
 from .keysync import KeySyncMixin
 from .library import LibraryMixin
 from .mine import MineMixin
+from .novel import NovelMixin
 from .play import PlayMixin
 from .savefind import SaveFindMixin
 from .sync import CHECK_EVERY_MS, SyncMixin
+from . import frameless, theme
 from .theme import SMALL, UI, UIB, WIN, T
 from .tray import TrayMixin
 from .fs_add import FsAddMixin
@@ -38,7 +41,7 @@ from .fs_settings import FsSettingsMixin
 from .fs_stats import FsStatsMixin
 from .fs_themes import FsThemesMixin
 from .update import UpdateMixin
-from .widgets import Btn, _mix, load_photo, menu, open_in_explorer, sunken_label, window
+from .widgets import Btn, _mix, field_colors, load_photo, menu, open_in_explorer, sunken_label, window
 
 try:
     from PIL import ImageTk
@@ -46,25 +49,27 @@ try:
 except Exception:            # Pillow missing: plain gradient banner, no mascot resizing
     ImageTk = theme_art = None
 
+TAGLINE = {"classic": "Your games, your saves, every PC — press Play and the dream picks up where you left off.",
+           "novel": "Okaeri! Your saves are waiting.",
+           "sakura": "Okaeri! ♥  Your games and your saves have been waiting for you, on every PC."}
 RECONNECT_MS = 60 * 1000     # while offline, how often to try the cloud again
 
 
-class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, MineMixin, PlayMixin, SyncMixin,
+class App(NovelMixin, LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, MineMixin, PlayMixin, SyncMixin,
           SaveFindMixin, FullscreenMixin, FsKeyboardMixin, FsAddMixin, FsStatsMixin, FsSettingsMixin, FsThemesMixin,
           HistoryMixin, TrayMixin, UpdateMixin, tk.Tk):
     def __init__(self, start_minimized=False, start_fullscreen=False):
         super().__init__()
+        self.settings = Settings()
+        theme.use(self.settings.data.get("look"))
         self.title(APP_TITLE)
         self.geometry("1360x900")
         self.minsize(1080, 740)
         self.configure(bg=T["desk"])
-        self.option_add("*Font", UI)
 
-        self.icon16 = tk.PhotoImage(file=str(ASSETS / "icon16.png"))
-        self.icon32 = tk.PhotoImage(file=str(ASSETS / "icon32.png"))
+        self._load_icons()
         self._apply_window_icon(None)
 
-        self.settings = Settings()
         scan.load_cache(app_dir() / "hashes.json")
         self.settings.data.setdefault("art_cache", {})
         self.settings.data.setdefault("info_cache", {})
@@ -123,24 +128,91 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         if start_minimized:
             self.minimize()
 
+    def _load_icons(self):
+        if theme.pink() and theme_art is not None:
+            self.icon16, self.icon32 = (ImageTk.PhotoImage(theme_art.icon_image(n)) for n in (16, 32))
+        else:
+            self.icon16, self.icon32 = (tk.PhotoImage(file=str(ASSETS / f"icon{n}.png")) for n in (16, 32))
+
+    def set_look(self, look):
+        """Change the look of the whole app (a key of theme.LOOKS) at once: the window is built again in its
+        colours, showing what it showed before. Other open windows of the app are closed."""
+        if look == theme.look():
+            return
+        if self.busy:
+            self.tell(APP_TITLE, "Please wait for the current task to finish.")
+            return
+        if self.game in self.all_games:         # what was typed but not saved yet is in widgets that go away now
+            self._save_typed()
+        self.settings.data["look"] = theme.use(look)
+        self.settings.save()
+        query, signin = self.search_var.get(), bool(self.signin_btn.winfo_manager())
+        opened, scanned = self.details_open, self._scanned
+        for job in [*self._jobs.values(), self._tick_job]:      # drawings waiting to happen on the old widgets
+            self.after_cancel(job)
+        self._jobs.clear()
+        for w in self.winfo_children():
+            if w is not self._fs_c:
+                w.destroy()
+        self.photos.clear()
+        if not theme.novel():
+            frameless.extend(self, False)
+        self._hero_key = self._wallpaper = None
+        self._fs_forget_pictures()
+        self.details_open = False
+        self.configure(bg=T["desk"])
+        self._load_icons()
+        self._style()
+        self._build()
+        self.load_mascot()
+        self.refresh_tray_icon()
+        self.refresh_tray_menu()
+        self._set_backend_desc(self._backend_desc)
+        if signin:
+            self.signin_btn.pack(side="right", padx=(4, 0), before=self.settings_btn)
+        if self.update_info:
+            self.update_btn.configure(text=f"Update to {self.update_info['tag']}")
+            self.update_btn.pack(side="right", padx=(4, 0), before=self.settings_btn)
+        self._refresh_show_box()
+        self.search_var.set(query)              # lays the covers out again
+        self._render_header()
+        if opened and self.game:
+            self._open_details()
+        if scanned:
+            self._render_excludes()
+            self.render_diff()
+        self._size_hero()
+        self._update_controls()
+        if self.fs_on:
+            tk.Misc.lift(self._fs_c)
+            self._fs_c.focus_set()
+            self._fs_refresh()
+
     def _apply_window_icon(self, photo):
-        if WIN and (ASSETS / "icon.ico").is_file():
+        ico = ASSETS / ("icon_sakura.ico" if theme.pink() else "icon.ico")
+        if WIN and ico.is_file():
             try:
-                self.iconbitmap(default=str(ASSETS / "icon.ico"))
+                self.iconbitmap(default=str(ico))
             except tk.TclError:
                 pass
         self.iconphoto(True, photo or self.icon32)
 
     def _style(self):
+        self.option_clear()                     # what another look had set
+        self.option_add("*Font", UI)
+        if theme.novel():
+            from . import novel_kit
+            novel_kit.style(self)
+            return
         s = ttk.Style(self)
         s.theme_use("clam")
         s.configure(".", background=T["face"], foreground=T["ink"], font=UI, bordercolor=T["shadow"],
-                    lightcolor=T["hi"], darkcolor=T["shadow"], troughcolor="#d8d8d8", focuscolor=T["face"])
+                    lightcolor=T["hi"], darkcolor=T["shadow"], troughcolor=T["trough"], focuscolor=T["face"])
         s.configure("Treeview", background=T["field"], fieldbackground=T["field"], foreground=T["ink"],
                     rowheight=22, borderwidth=0, font=UI)
         s.configure("Treeview.Heading", background=T["face"], foreground=T["ink"], relief="raised",
                     borderwidth=2, padding=(4, 2), font=UI)
-        s.map("Treeview.Heading", background=[("active", "#d0d0d0")])
+        s.map("Treeview.Heading", background=[("active", T["hover"])])
         s.map("Treeview", background=[("selected", T["navy"])], foreground=[("selected", T["hi"])])
         s.configure("TNotebook", background=T["face"], borderwidth=0, tabmargins=(2, 4, 2, 0))
         s.configure("TNotebook.Tab", background=T["face"], foreground=T["ink"], padding=(12, 3),
@@ -151,15 +223,12 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         s.map("TCombobox", fieldbackground=[("readonly", T["field"])], foreground=[("readonly", T["ink"])],
               selectbackground=[("readonly", T["field"])], selectforeground=[("readonly", T["ink"])])
         for o in ("Vertical", "Horizontal"):
-            s.configure(f"{o}.TScrollbar", background=T["face"], troughcolor="#dcdcdc", arrowcolor=T["ink"],
+            s.configure(f"{o}.TScrollbar", background=T["face"], troughcolor=T["scroll"], arrowcolor=T["ink"],
                         bordercolor=T["shadow"], lightcolor=T["hi"], darkcolor=T["shadow"], arrowsize=15)
             s.map(f"{o}.TScrollbar", background=[("active", T["face"])])
 
     def _field(self, parent, **kw):
-        opts = dict(bg=T["field"], fg=T["ink"], selectbackground=T["navy"], selectforeground=T["hi"],
-                    relief="sunken", bd=2, highlightthickness=0, font=UI)
-        opts.update(kw)
-        return opts
+        return field_colors(**kw)
 
     def _debounce(self, key, ms, fn):
         if key in self._jobs:
@@ -167,6 +236,9 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         self._jobs[key] = self.after(ms, fn)
 
     def _build(self):
+        if theme.novel():
+            self._build_novel()
+            return
         self._build_taskbar()
         self.desk = tk.Frame(self, bg=T["desk"])
         self.desk.pack(fill="both", expand=True)
@@ -244,7 +316,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
                              font=UIB, padx=6)
         self.start_btn.pack(side="left", padx=2, pady=2)
         tk.Frame(tb, bg=T["shadow"], width=2).pack(side="left", fill="y", padx=4, pady=3)
-        tk.Label(tb, text=" " + APP_TITLE, image=self.icon16, compound="left", bg="#d8d8d8", fg=T["ink"],
+        tk.Label(tb, text=" " + APP_TITLE, image=self.icon16, compound="left", bg=T["trough"], fg=T["ink"],
                  font=UIB, relief="sunken", bd=2, padx=8, anchor="w", width=180).pack(side="left", pady=2)
         self.task_game = tk.Label(tb, text="", bg=T["face"], fg=T["ink"], font=UI, relief="raised", bd=2,
                                   padx=8, anchor="w")
@@ -255,7 +327,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
     def _tick(self):
         self.clock.configure(text=time.strftime("%I:%M %p").lstrip("0"))
         self._fs_refresh()
-        self.after(15000, self._tick)
+        self._tick_job = self.after(15000, self._tick)
 
     def _start_menu(self):
         m = menu(self)
@@ -288,12 +360,15 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         else:
             for i in range(48):
                 c.create_rectangle(w * i / 48, 0, w * (i + 1) / 48 + 1, h, width=0,
-                                   fill=_mix("#0d0b70", "#2f64d6", i / 47))
+                                   fill=_mix(T["banner1"], T["banner2"], i / 47))
             c.create_text(w // 2, int(h * 0.36), text=APP_TITLE, fill=T["hi"], font=(UI[0], 18, "bold"))
-        c.create_text(w // 2, int(h * 0.78), fill="#e6ebff", font=SMALL,
-                      text="Your games, your saves, every PC — press Play and the dream picks up where you left off.")
+        c.create_text(w // 2, int(h * 0.78), fill=T["banner_ink"], font=SMALL,
+                      text=TAGLINE[theme.look()])
 
     def load_mascot(self):
+        if theme.novel():
+            self._load_heroine()
+            return
         s = self.settings.data
         p = s.get("mascot_path")
         self._mascot_img = None
@@ -336,7 +411,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         messagebox.showinfo(f"About {APP_TITLE}", f"{APP_TITLE}  {updater.current_text()}\n\n"
                             "A small game launcher that keeps your saves and playtime in sync across PCs "
                             "through Google Drive.\n\nCover art: SteamGridDB.\n"
-                            "Title font: Pixelify Sans (SIL Open Font License).", parent=self)
+                            "Fonts: Pixelify Sans, Zen Maru Gothic, Kaisei Decol (SIL Open Font License).", parent=self)
 
     _backend_desc = "Not connected"
 
@@ -477,6 +552,7 @@ class App(LibraryMixin, DetailsMixin, ArtworkMixin, InfoMixin, KeySyncMixin, Min
         on(self.excl_btns[1], has_path)
         on(self.excl_btns[2], has_game)
         on(self.excl_btns[3], has_game)
+        self._update_novel()
 
     def _local_path(self, g=None):
         g = g or self.game

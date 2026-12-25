@@ -140,7 +140,12 @@ class ArtworkMixin:
         if art:
             self._remember_art(g, art)
 
-    def save_meta(self, g, art=None, info=None):
-        """Save what was picked in the game info & artwork dialog (either may be None: left as it is)."""
-        self.run_bg("Saving game info and artwork", lambda: self._store_meta(g, art, info),
-                    lambda _: self._show_meta(g, art, info))
+    def save_picks(self, g, picks, info=None):
+        """Save the images picked for a game (art/picks.py), leaving its other artwork alone, and its info if given."""
+        def work():
+            art = None
+            if picks.picked:        # onto what's in the cloud: another PC may have changed it since it was read here
+                art = picks.apply_to(self.backend.read_art(g) or self.art_info(g))
+            self._store_meta(g, art, info)
+            return art
+        self.run_bg("Saving game info and artwork", work, lambda art: self._show_meta(g, art, info))

@@ -11,15 +11,13 @@ from tkinter import ttk
 from typing import TYPE_CHECKING
 
 from ...core.playtime import fmt_ago, fmt_play_long, history_start, weekly
-from ..theme import UI, UIB, T
-from ..widgets import Btn, label, window
+from ..theme import UI, UIB, T, novel
+from ..widgets import Btn, choice, label, well, window
 
 if TYPE_CHECKING:
     from ..app import App
 
 WEEKS = 12
-BAR = "#3a6fd8"                     # one series: the theme's title-bar blue (passes the dataviz palette checks)
-BAR_HOVER = "#0a0a80"
 GRID, AXIS, SURFACE = "#e6e6e6", "#a0a0a0", "#ffffff"
 
 
@@ -70,7 +68,7 @@ class StatsWindow(tk.Toplevel):
         tiles.pack(fill="x", pady=(2, 8))
         self.tile_vals = {}
         for key, name in (("week", "This week"), ("month", "Last 30 days"), ("all", "All time")):
-            f = tk.Frame(tiles, bg=T["field"], relief="sunken", bd=2, padx=14, pady=8)
+            f = well(tiles, bg=T["field"], padx=14, pady=8)
             f.pack(side="left", padx=(0, 8))
             tk.Label(f, text=name, bg=T["field"], fg=T["muted"], font=UI).pack(anchor="w")
             v = tk.Label(f, text="…", bg=T["field"], fg=T["ink"], font=(UI[0], UI[1] + 10, "bold"))
@@ -83,12 +81,11 @@ class StatsWindow(tk.Toplevel):
         label(head, f"Hours played per week, last {WEEKS} weeks", bold=True).pack(side="left")
         self.view = tk.StringVar(value="chart")
         for text, v in (("Table", "table"), ("Chart", "chart")):
-            tk.Radiobutton(head, text=text, value=v, variable=self.view, command=self._show_view, bg=T["face"],
-                           activebackground=T["face"], selectcolor=T["field"], font=UI).pack(side="right")
+            choice(head, text, self.view, v, self._show_view).pack(side="right")
         self.caption = label(body, "", muted=True, anchor="w", justify="left")
         self.caption.pack(fill="x")
 
-        self.chart_box = tk.Frame(body, bg=T["face"], relief="sunken", bd=2)
+        self.chart_box = well(body)
         self.chart = tk.Canvas(self.chart_box, bg=SURFACE, height=250, highlightthickness=0, bd=0)
         self.chart.pack(fill="both", expand=True)
         self.chart.bind("<Configure>", lambda e: self._draw_chart())
@@ -101,7 +98,7 @@ class StatsWindow(tk.Toplevel):
         cols = [("game", "Game", 260, "w"), ("total", "Total", 80, "e")]
         cols += [(f"pc{i}", pc.get("device") or "PC", 110, "e") for i, pc in enumerate(self.pcs)]
         cols += [("last", "Last played", 140, "w"), ("where", "On", 120, "w")]
-        self.games = self._tree(body, cols, height=10)
+        self.games = self._tree(body, cols, height=5 if novel() else 10)     # (its rows are taller)
         self.games.master.pack(fill="both", expand=True)
         self._fill_games()
 
@@ -177,7 +174,7 @@ class StatsWindow(tk.Toplevel):
             # the whole column is the hover target, not just the bar
             c.create_rectangle(cx - slot / 2, top, cx + slot / 2, top + ph, fill=SURFACE, outline="", tags=tag)
             if h > 0:
-                self._bar(cx - bw / 2, y(h), cx + bw / 2, y(0), BAR_HOVER if i == self.hover else BAR, tag)
+                self._bar(cx - bw / 2, y(h), cx + bw / 2, y(0), T["bar_hover" if i == self.hover else "bar"], tag)
             if i == best and h > 0:                             # label only the peak; the rest is in the tooltip
                 c.create_text(cx, y(h) - 4, text=hours(w["seconds"]), anchor="s", fill=T["ink"], font=UIB, tags=tag)
             if slot >= 56 or i % 2 == (len(self.weeks) - 1) % 2:
@@ -220,7 +217,7 @@ class StatsWindow(tk.Toplevel):
 
     # ------------------------------------------------------------ helpers
     def _tree(self, parent, cols, height):
-        f = tk.Frame(parent, bg=T["face"], relief="sunken", bd=2)
+        f = well(parent)
         t = ttk.Treeview(f, columns=[k for k, *_ in cols], show="headings", height=height, selectmode="browse")
         for key, title, width, anchor in cols:
             t.heading(key, text=title, anchor=anchor,

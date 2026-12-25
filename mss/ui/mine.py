@@ -10,7 +10,7 @@ from tkinter import ttk
 
 from ..core import mine
 from .theme import UI, T
-from .widgets import label
+from .widgets import entry, label, well
 
 NONE = "No status"
 CHIP = {"backlog": "#5b5b8a", "playing": "#1f4fbf", "on_hold": "#8a5a00", "completed": "#1d7a2e",
@@ -142,13 +142,13 @@ class MineMixin:
         box.bind("<<ComboboxSelected>>", lambda e: (self._save_mine_status(), box.selection_clear()))
         label(row, "Tags:").pack(side="left")
         self.mine_tags = tk.StringVar()
-        te = self.mine_tags_entry = tk.Entry(row, textvariable=self.mine_tags, **self._field(row))
+        te = self.mine_tags_entry = entry(row, textvariable=self.mine_tags)
         te.pack(side="left", fill="x", expand=True, padx=6)
         te.bind("<KeyRelease>", lambda e: self._debounce("mine_tags", 800, self._save_mine_tags))
         te.bind("<FocusOut>", lambda e: self._save_mine_tags())
         te.bind("<Return>", lambda e: self._save_mine_tags())
         label(row, "separate with commas", muted=True).pack(side="left")
-        nf = tk.Frame(mt, bg=T["face"], relief="sunken", bd=2)
+        nf = well(mt)
         nf.pack(fill="both", expand=True, pady=(8, 0))
         self.mine_notes = tk.Text(nf, bg=T["field"], fg=T["ink"], bd=0, highlightthickness=0, font=(UI[0], UI[1] + 1),
                                   wrap="word", padx=10, pady=8, height=5, undo=True, insertbackground=T["ink"])

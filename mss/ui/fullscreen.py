@@ -19,7 +19,6 @@ import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import font as tkfont
-from tkinter import messagebox
 
 from .. import APP_TITLE
 from ..core import mine
@@ -30,8 +29,11 @@ from ..storage import NAMES as STORAGE_NAMES
 from . import fs_sound, gamepad
 from .dialogs.conflict import ConflictDialog
 from .fs_themes import NAMES as THEME_NAMES
+from .fs_themes import THEME_LOOK
 from .library import SORTS
-from .theme import WIN
+from . import boxes as messagebox
+from . import theme as look
+from .theme import FS, WIN
 
 try:
     from PIL import ImageTk
@@ -44,9 +46,6 @@ try:
 except ImportError:
     psutil = None
 
-FS = dict(bg="#06081e", panel="#0c1030", card="#151a3c", line="#2e3670", button="#232a55", ink="#ffffff",
-          sub="#c3c9ee", dim="#8088bf", focus="#ffffff", focus_ink="#0a0d26", glow="#7fb2ff",
-          green="#2f9e4f", amber="#b98010", red="#c8443a", blue="#2f6fd6")
 PAD_COLORS = {"a": "#3fae2a", "b": "#d6392f", "x": "#2f7bd6", "y": "#e0aa1e"}
 FAMILY = ("Segoe UI", "Segoe UI Semibold") if WIN else ("Helvetica", "Helvetica")
 KEYS = {"Left": "left", "Right": "right", "Up": "up", "Down": "down", "Return": "a", "KP_Enter": "a",
@@ -121,6 +120,13 @@ class FullscreenMixin:
     def _fs_refresh(self):
         if self.fs_on:
             self._debounce("fs", 120, self._fs_render)
+
+    def _fs_forget_pictures(self):
+        """The app's look changed: everything drawn in the old colours is made again."""
+        self._fs_stop_fade()
+        for name in ("_fs_imgs", "_fs_bgs", "_fs_pics", "_fs_ready", "_fs_backdrops"):
+            self.__dict__.get(name, {}).clear()
+        self._fs_bg_shown = self._fs_bg_want = self._fs_last_bg = self._fs_turn = None
 
     def _fs_toast(self, msg):
         self._fs_toast_msg, self._fs_toast_until = msg, time.time() + 5
@@ -491,7 +497,7 @@ class FullscreenMixin:
         if theme_art is None:
             return None
         from PIL import Image
-        return self._fs_image(("scrim", W, H), lambda: Image.new("RGBA", (W, H), (2, 3, 16, 175)))
+        return self._fs_image(("scrim", FS["scrim"], W, H), lambda: Image.new("RGBA", (W, H), look.rgb(FS["scrim"]) + (175,)))
 
     def _fs_bg(self, g, W, H):
         """The backdrop for g. Made in the background (it's big): until it's ready the previous one stays up."""
@@ -499,7 +505,7 @@ class FullscreenMixin:
             return None
         hero = self._art_file(self.art_info(g).get("hero")) if g else None
         fit = self.fs_art_fit()
-        key = (str(hero), W, H, fit)
+        key = (str(hero), W, H, fit, look.look())
         if key in self._fs_bgs:
             self._fs_last_bg = self._fs_bgs[key]
             return self._fs_last_bg
@@ -546,6 +552,8 @@ class FullscreenMixin:
         if g is None and self._fs_view not in ("stats", "settings"):
             self._fs_view = "home"
         theme = self._fs_theme()
+        look.use_fs(THEME_LOOK.get(self.fs_theme_key(), look.look()))
+        c.configure(bg=FS["bg"])
         if theme is None:
             self._fs_scene_is = None
             bg = self._fs_bg(g, W, H)
