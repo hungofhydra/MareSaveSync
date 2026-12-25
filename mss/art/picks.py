@@ -1,11 +1,11 @@
 """What's being changed about a game's artwork. Only what was picked changes: the rest of the art stays as it is.
 
 An art dict has an image (URL or "custom:" id, "" = looked for and there's none) per kind, and says which game of
-which source it was matched to ("sgdb_id"/"sgdb_name" or "igdb_id"/"igdb_name"). {"none": True}: nothing was found.
+which source it was matched to ("sgdb_id"/"sgdb_name" or "igdb_id"/"igdb_name", …). {"none": True}: nothing was found.
 """
 from __future__ import annotations
 
-MATCH_KEYS = ("sgdb_id", "sgdb_name", "igdb_id", "igdb_name")
+MATCH_KEYS = ("sgdb_id", "sgdb_name", "igdb_id", "igdb_name", "vndb_id", "vndb_name")
 
 
 def merge(art: dict | None, picks: dict[str, str], match: dict | None = None, cover_from: dict | None = None) -> dict:

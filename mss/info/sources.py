@@ -2,7 +2,7 @@
 (see SteamGridDBInfo) and register it in SOURCES.
 
 An info dict: {"source", "name", "description", "release_date" (timestamp, 0 if unknown), "release_text",
-"developers", "publishers", "genres", "platforms", "website", plus source ids like "sgdb_id"/"steam_appid",
+"developers", "publishers", "genres", "platforms", "website", from VNDB also "original_name" and "length", plus source ids like "sgdb_id"/"steam_appid",
 and "v": the INFO_VERSION it was made with}.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from ..providers import igdb, sgdb, steam, wikipedia
+from ..providers import igdb, sgdb, steam, vndb, wikipedia
 
 # Info stored with an older version is looked up again once (2: descriptions from Wikipedia when no store has one).
 INFO_VERSION = 2
@@ -131,6 +131,46 @@ class IGDBInfo:
                 "fetched": time.time(), "v": INFO_VERSION}
 
 
+class VNDBInfo:
+    """Everything comes from VNDB: title, original title, release date, description, developers, play length and tags."""
+
+    name = "VNDB"
+
+    def __init__(self, key: str = ""):
+        self.api = vndb.VNDB(key)
+
+    def fetch(self, name: str, vndb_id: str | None = None) -> dict | None:
+        if not vndb_id:
+            found = self.api.find(name)
+            if not found:
+                return None
+            vndb_id = found["id"]
+        g = self.api.game(vndb_id)
+        if not g:
+            return None
+        released, text = vndb.when(g.get("released"))
+        tags = [t for t in g.get("tags") or [] if t.get("category") == "cont" and not t.get("spoiler")
+                and (t.get("rating") or 0) >= 2]
+        title, original = g.get("title") or name, g.get("alttitle") or ""
+        info = {"source": self.name, "name": title, "release_date": released, "release_text": text,
+                "description": vndb.plain(g.get("description")), "developers": [d["name"] for d in g.get("developers") or []],
+                "publishers": [], "genres": [t["name"] for t in sorted(tags, key=lambda t: -t["rating"])[:6]],
+                "website": vndb.PAGE.format(vndb_id), "platforms": [vndb.PLATFORMS.get(p, p) for p in g.get("platforms") or []],
+                "original_name": original if original != title else "", "length": vndb.play_length(g), "vndb_id": vndb_id,
+                "fetched": time.time(), "v": INFO_VERSION}
+        try:
+            appid = self.api.steam_appid(vndb_id)
+        except vndb.VNDBError:          # shouldn't lose the rest
+            appid = 0
+        if appid:
+            info["steam_appid"] = appid         # finds its save folder and program
+        if not info["description"]:
+            w = _wikipedia(title, name)
+            if w:
+                info.update(source=self.name + " + Wikipedia", description=w["description"])
+        return info
+
+
 def _short(html_text, limit=700) -> str:
     """The start of a long store description (some games leave the short one empty)."""
     text = re.sub(r"\n{3,}", "\n\n", _plain(html_text or ""))
@@ -140,13 +180,26 @@ def _short(html_text, limit=700) -> str:
 @dataclass(frozen=True)
 class Source:
     name: str
-    key_setting: str            # settings key holding this source's API key
+    key_setting: str            # settings key holding this source's API key ("": it needs none)
     make: Callable[[str], object]
     id_key: str = "sgdb_id"     # key of this source's game id in info and art dicts
+
+    def key(self, settings: dict) -> str:
+        """Its API key, "" if it's missing. A source that needs none always has one."""
+        return settings.get(self.key_setting) or "" if self.key_setting else "none needed"
 
 
 SOURCES: dict[str, Source] = {s.name: s for s in (
     Source("SteamGridDB", "sgdb_key", SteamGridDBInfo),
     Source("IGDB", "igdb_key", IGDBInfo, "igdb_id"),
+    Source("VNDB", "", VNDBInfo, "vndb_id"),
 )}
 DEFAULT = "SteamGridDB"
+
+
+def chain(settings: dict, chosen: str | None) -> list:
+    """The sources for an automatic look-up, those with a key: the chosen one, then what its games that it doesn't know are
+    looked up on."""
+    first = SOURCES.get(chosen) or SOURCES[DEFAULT]
+    both = [first] + ([SOURCES[DEFAULT]] if first.name == "VNDB" else [])
+    return [s for s in both if s.key(settings)]

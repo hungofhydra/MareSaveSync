@@ -141,6 +141,7 @@ class SettingsDialog(tk.Toplevel):
         row.pack(fill="x")
         entry(row, textvariable=self.igdb_key, width=36, show="•").pack(side="left", fill="x", expand=True)
         Btn(row, "Save key", self._save_igdb_key).pack(side="left", padx=(6, 0))
+        label(a, "VNDB, for visual novels, needs no key: pick it under Game info & artwork.").pack(anchor="w", pady=(10, 0))
         row = tk.Frame(a, bg=T["face"])
         row.pack(fill="x", pady=(10, 0))
         label(row, "Both keys on every PC:").pack(side="left")

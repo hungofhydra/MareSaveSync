@@ -32,6 +32,20 @@ IGDB can be used instead of SteamGridDB for covers, banners and game info (descr
 
 IGDB has covers and artwork/screenshots but no logos. Games already showing art keep it until you reload them.
 
+### VNDB, for visual novels
+
+[VNDB](https://vndb.org) is a database of visual novels, with many that the others don't have. It needs no key: in
+**Game info & artwork…** (or **Add game**) pick **VNDB** as the Source. You can search by the English, romanized or
+Japanese title.
+
+- **Covers** are those of all its releases, **banners** are its screenshots. It has no logos or wide covers.
+- The **About** tab also shows the original title and how long it takes to play.
+- The choice is remembered for automatic lookups, like IGDB. There a game only gets what VNDB has if the title matches;
+  the others are looked up on SteamGridDB (if its key is set), so other kinds of games are fine too.
+- Images that VNDB's users rated as sexually explicit, or haven't rated, are never shown. Suggestive or violent ones can
+  be picked by hand, but are never picked for you.
+- Spoilers are left out of the description and genres.
+
 ### Keys on every PC
 
 Keys are saved on each PC, so a new PC would ask for them again. Settings → Artwork → **Sync up** puts this PC's

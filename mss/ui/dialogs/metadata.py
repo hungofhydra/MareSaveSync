@@ -11,6 +11,7 @@ import queue
 import threading
 import time
 import tkinter as tk
+from concurrent.futures import ThreadPoolExecutor
 from tkinter import filedialog, ttk
 from typing import TYPE_CHECKING
 
@@ -138,7 +139,7 @@ class MetadataDialog(tk.Toplevel):
         pv.pack(fill="x")
         self.pv_name = label(pv, "", bold=True, anchor="w")
         self.pv_name.pack(fill="x")
-        self.pv_meta = label(pv, "", muted=True, anchor="w", justify="left")
+        self.pv_meta = label(pv, "", muted=True, anchor="w", justify="left", wraplength=880)
         self.pv_meta.pack(fill="x")
         self.pv_desc = label(pv, "", anchor="w", justify="left", wraplength=880)
         self.pv_desc.pack(fill="x", pady=(4, 0))
@@ -191,7 +192,7 @@ class MetadataDialog(tk.Toplevel):
         self.res_list.delete(0, "end")
         self._render()
         self._show_preview(None)
-        key = self.app.settings.data.get(src.key_setting)
+        key = src.key(self.app.settings.data)
         if not key:
             self.api = self.info_api = None
             self.status.configure(text=f"Add your {name} API key in Settings → Artwork to search. "
@@ -199,7 +200,7 @@ class MetadataDialog(tk.Toplevel):
             return
         self.api = src.make(key)
         isrc = info_sources.SOURCES.get(name)            # the same service's game info, if it has any
-        self.info_api = isrc.make(self.app.settings.data.get(isrc.key_setting)) if isrc else None
+        self.info_api = isrc.make(isrc.key(self.app.settings.data)) if isrc else None
         self.search()
 
     def _bg(self, fn, done, always=False):
@@ -370,7 +371,7 @@ class MetadataDialog(tk.Toplevel):
         def work():
             found = {}
             for k in kinds:
-                im = dict((api.images(KINDS[k]["api"], r["id"]) or [{"url": ""}])[0])
+                im = dict(next((i for i in api.images(KINDS[k]["api"], r["id"]) if i.get("safe", True)), {"url": ""}))
                 try:
                     im["_file"] = str(images.fetch(im.get("thumb") or im["url"]) or "")
                 except Exception:
@@ -395,7 +396,7 @@ class MetadataDialog(tk.Toplevel):
 
     def _preselect(self, k):
         """Adding a game: start with your own image, else the first one found."""
-        first = self.custom[k] or (self.imgs[k][0] if self.imgs[k] else None)
+        first = self.custom[k] or next((im for im in self.imgs[k] if im.get("safe", True)), None)
         if first:
             self.picks.set(k, first)
         else:
@@ -416,11 +417,14 @@ class MetadataDialog(tk.Toplevel):
 
         def work():
             imgs = self.api.images(KINDS[k]["api"], gid)[:24]
-            for im in imgs:
+
+            def get(im):
                 try:
                     im["_file"] = str(images.fetch(im.get("thumb") or im["url"]))
                 except Exception:
                     im["_file"] = None
+            with ThreadPoolExecutor(6) as pool:         # VNDB's take a second each
+                list(pool.map(get, imgs))
             return imgs
 
         def done(imgs):

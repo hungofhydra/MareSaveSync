@@ -9,6 +9,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 
 from ..art import images
+from ..art import sources as art_sources
 from ..core import folders
 from ..core.diff import CHANGED, CLOUD_ONLY, EXCLUDED, LOCAL_ONLY, SAME, UNREADABLE, auto_direction
 from ..core.excludes import matching_patterns
@@ -416,10 +417,11 @@ class DetailsMixin:
                                       "Playtime is kept separately from saves: deleting saves or removing the "
                                       "game doesn't erase it (only “Purge all data” does).")
         art = self.art_info(g)
+        matched = next((f"{s.name}: {art[s.prefix + '_name']}" for s in art_sources.SOURCES.values()
+                        if art.get(s.prefix + "_name")), "")
         self.art_lbl.configure(text="Custom cover" if images.is_custom(art.get("grid", ""))
-                               else f"SteamGridDB: {art['sgdb_name']}" if art.get("sgdb_name")
-                               else f"IGDB: {art['igdb_name']}" if art.get("igdb_name")
-                               else "No artwork yet" if not self.settings.data.get(self.art_source().key_setting)
+                               else matched if matched
+                               else "No artwork yet" if not self.art_source().key(self.settings.data)
                                else "Artwork: searching…" if not art else "No artwork found")
         self.play_btn.configure(text="■  Playing…" if g in self.sessions else "▶  Play")
         self._render_about()
