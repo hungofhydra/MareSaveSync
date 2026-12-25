@@ -253,7 +253,8 @@ release workflow run `build.py`.
 
 ### Releases
 
-Every push to `main`/`master` builds the app on GitHub Actions (`.github/workflows/release.yml`) and publishes a
+Every push to `main`/`master` runs the tests and, if they pass, builds the app on GitHub Actions
+(`.github/workflows/release.yml`) and publishes a
 release `v<major>.<minor>.<patch>` with `MareSaveSync-…-windows.zip` — unzip it anywhere and run
 `MareSaveSync\MareSaveSync.exe`. `VERSION` in `mss/__init__.py` is the major.minor (e.g. `3.1`); the patch is one
 more than the highest existing `v3.1.*` release (`python build.py --release`), so the first release after changing

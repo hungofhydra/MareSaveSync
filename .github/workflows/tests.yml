@@ -1,0 +1,22 @@
+# The tests, on pull requests and branches. Pushes to main run them as part of the release (release.yml).
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests
